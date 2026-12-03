@@ -2,6 +2,10 @@
 cmake_minimum_required(VERSION 3.14)
 project(diablobox_player LANGUAGES CXX)
 
+# Fix MSB8041: Force UseOfATL property globally for MSBuild projects using ATL.
+# This ensures CMake injects <UseOfATL>Dynamic</UseOfATL> into generated .vcxproj files.
+set(CMAKE_VS_GLOBALS "UseOfATL=Dynamic")
+
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
 set(BINARY_NAME "diablobox_player")

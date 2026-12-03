@@ -141,7 +141,6 @@ TextStyle kBody({Color? color}) =>
 
 ThemeData buildTheme(Palette p) {
   final base = ThemeData(brightness: p.brightness, useMaterial3: true);
-  final text = GoogleFonts.manropeTextTheme(base.textTheme).apply(bodyColor: p.textHi, displayColor: p.textHi);
   return base.copyWith(
     scaffoldBackgroundColor: p.bg,
     colorScheme: base.colorScheme.copyWith(
@@ -151,7 +150,7 @@ ThemeData buildTheme(Palette p) {
       surfaceContainerHighest: p.surfaceHi,
       brightness: p.brightness,
     ),
-    textTheme: text,
+    textTheme: base.textTheme.apply(bodyColor: p.textHi, displayColor: p.textHi),
     appBarTheme: AppBarTheme(
       backgroundColor: Colors.transparent,
       elevation: 0,
