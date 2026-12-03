@@ -146,7 +146,7 @@ class _EpgGuideScreenState extends State<EpgGuideScreen> with AutomaticKeepAlive
       }
       return;
     }
-    _toast('“${e.title}” starts at ${_hhmm(e.start)}');
+    _toast('"${e.title}" starts at ${_hhmm(e.start)}');
   }
 
   void _toast(String m) => ScaffoldMessenger.of(context)
@@ -162,6 +162,7 @@ class _EpgGuideScreenState extends State<EpgGuideScreen> with AutomaticKeepAlive
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _heroBanner(),
         _topBar(),
         Expanded(
           child: _channels.isEmpty
@@ -234,6 +235,7 @@ class _EpgGuideScreenState extends State<EpgGuideScreen> with AutomaticKeepAlive
                     ),
                   ],
                 ),
+          ),
         ),
       ],
     );
@@ -283,154 +285,297 @@ class _EpgGuideScreenState extends State<EpgGuideScreen> with AutomaticKeepAlive
     );
   }
 
-  Widget _timeAxis() {
-    final slots = _windowMinutes ~/ 30;
-    return SizedBox(
-      width: _totalW,
-      height: _headerH,
-      child: Stack(
+  Widget _heroBanner() {
+    if (_channels.isEmpty) return const SizedBox.shrink();
+    final first = _channels.first;
+    final nowEpg = EpgCache.instance.nowNext(widget.client, first.streamId);
+    final isNow = nowEpg.isNow;
+    final progTitle = isNow ? nowEpg.title : (_channelNextProgram(first) ?? '');
+    final progStart = isNow ? '' : _hhmm(nowEpg.start);
+    final progEnd = isNow ? '' : _hhmm(nowEpg.end);
+    final durationStr = isNow ? '' : _duration(nowEpg.durationMinutes);
+    final logoWidget = first.icon.isNotEmpty
+        ? CachedNetworkImage(imageUrl: first.icon, fit: BoxFit.contain, errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, color: subtle, size: 24))
+        : Icon(Icons.live_tv_rounded, color: subtle, size: 24);
+    final hdBadge = first.hd ? _hdBadge('HD') : const SizedBox.shrink();
+    final fhdBadge = first.fhd ? _hdBadge('FHD') : const SizedBox.shrink();
+    final fourKBadge = first.fourK ? _hdBadge('4K') : const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: surfaceHi.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line, width: 1),
+        boxShadow: glow(surface, blur: 12, y: 6),
+      ),
+      child: Row(
         children: [
-          for (int i = 0; i <= slots; i++)
-            Positioned(
-              left: i * 30 * _pxPerMin,
-              top: 0,
-              bottom: 0,
-              child: Padding(
-                padding: const EdgeInsets.only(left: 6),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    _hhmm(_windowStart.add(Duration(minutes: i * 30))),
-                    style: TextStyle(color: i.isEven ? muted : subtle, fontSize: 11.5, fontWeight: FontWeight.w700),
+          logoWidget,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(first.name, style: kDisplay(color: textHi)),
+                const SizedBox(height: 4),
+                Text(progTitle.isNotEmpty ? progTitle : 'Live now', style: kBody(color: isNow ? accent : textHi)),
+                if (progStart.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Text(progStart, style: TextStyle(color: subtle, fontSize: 11)),
+                      const SizedBox(width: 6),
+                      Text(progEnd, style: TextStyle(color: subtle, fontSize: 11)),
+                      const SizedBox(width: 6),
+                      Text(durationStr, style: TextStyle(color: subtle, fontSize: 11)),
+                    ],
                   ),
-                ),
-              ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [hdBadge, fhdBadge, fourKBadge],
+                  ),
+                ],
+              ],
             ),
-          Positioned(left: 0, right: 0, bottom: 0, child: Divider(height: 1, color: line)),
+          ),
+          const VerticalDivider(color: line, width: 1, thickness: 1),
+          _ActionButtons(channel: first, isNow: isNow, onVerify: () => _playLive(0), onRecord: _onRecordToggle, onFavorite: _onFavoriteToggle),
+        ],
+      ),
+    );
+  }
+
+  String _channelNextProgram(LiveStream c) {
+    final all = EpgCache.instance.fullDay(widget.client, c.streamId);
+    final clean = _clean(all);
+    final now = DateTime.now().difference(_windowStart).inMinutes;
+    final future = clean.where((e) => e.start.isAfter(now)).toList()..sort((a, b) => a.start.compareTo(b.start));
+    return future.isNotEmpty ? future.first.title : '';
+  }
+
+  String _duration(int minutes) {
+    if (minutes <= 0) return '';
+    final h = minutes ~/ 60;
+    final m = minutes % 60;
+    if (h > 0) return '$h $m';
+    return '$m';
+  }
+
+  Widget _hdBadge(String label) => Container(
+    margin: const EdgeInsets.only(right: 6),
+    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+    decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(10)),
+    child: Text(label, style: const TextStyle(color: Colors.white, fontSize: 9, fontWeight: FontWeight.w600)),
+  );
+
+  /// Filters out null / invalid entries and sorts by start time.
+  List<EpgEntry> _clean(List<EpgEntry> entries) {
+    final valid = <EpgEntry>[];
+    for (final e in entries) {
+      if (e == null) continue;
+      if (e.start.isAfter(e.end)) continue; // invalid
+      valid.add(e);
+    }
+    valid.sort((a, b) => a.start.compareTo(b.start));
+    return valid;
+  }
+
+  Widget _buildHeroBanner() {
+    if (_channels.isEmpty) return const SizedBox.shrink();
+    final first = _channels.first;
+    final nowEpg = EpgCache.instance.nowNext(widget.client, first.streamId);
+    final isNow = nowEpg.isNow;
+    final progTitle = isNow ? nowEpg.title : _channelNextProgram(first) ?? '';
+    final progStart = isNow ? '' : _hhmm(nowEpg.start);
+    final progEnd = isNow ? '' : _hhmm(nowEpg.end);
+    final durationStr = isNow ? '' : _duration(nowEpg.durationMinutes);
+    final logoWidget = first.icon.isNotEmpty
+        ? CachedNetworkImage(imageUrl: first.icon, fit: BoxFit.contain, errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, color: subtle, size: 24))
+        : Icon(Icons.live_tv_rounded, color: subtle, size: 24);
+    final badges = <Widget>[
+      if (first.hd) ...[_hdBadge('HD')],
+      if (first.fhd) ...[_hdBadge('FHD')],
+      if (first.fourK) ...[_hdBadge('4K')],
+    ];
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(18, 0, 18, 12),
+      padding: const EdgeInsets.all(20),
+      decoration: BoxDecoration(
+        color: surfaceHi.withValues(alpha: 0.8),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: line, width: 1),
+        boxShadow: glow(surface, blur: 12, y: 6),
+      ),
+      child: Row(
+        children: [
+          logoWidget,
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(first.name, style: kDisplay(color: textHi)),
+                const SizedBox(height: 4),
+                Text(progTitle.isNotEmpty ? progTitle : 'Live now', style: kBody(color: isNow ? accent : textHi)),
+                if (progStart.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Text(progStart, style: TextStyle(color: subtle, fontSize: 11)),
+                      const SizedBox(width: 6),
+                      Text(progEnd, style: TextStyle(color: subtle, fontSize: 11)),
+                      const SizedBox(width: 6),
+                      Text(durationStr, style: TextStyle(color: subtle, fontSize: 11)),
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Wrap(children: badges),
+                ],
+              ],
+            ),
+          ),
+          const VerticalDivider(color: line, width: 1, thickness: 1),
+          _ActionButtons(channel: first, isNow: isNow),
         ],
       ),
     );
   }
 
   Widget _channelTile(LiveStream c, int i) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final nowEpgList = EpgCache.instance.nowNext(widget.client, c.streamId);
+    final nowEpg = nowEpgList.isNotEmpty ? nowEpgList.first : EpgEntry('', '', DateTime.now(), DateTime.now());
+    final isNow = nowEpg.isNow;
+    final next = nowEpgList.where((e) => !e.isNow && !e.isPast).isNotEmpty
+        ? nowEpgList.where((e) => !e.isNow && !e.isPast).first
+        : null;
+    return _LiveCard(
+      channel: c,
+      index: i,
       onTap: () => _playLive(i),
-      child: Container(
-        height: _rowH,
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        decoration: BoxDecoration(border: Border(bottom: BorderSide(color: line), right: BorderSide(color: line))),
-        child: Row(
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                width: 40,
-                height: 40,
-                color: surfaceHi,
-                padding: const EdgeInsets.all(4),
-                child: c.icon.isNotEmpty
-                    ? CachedNetworkImage(imageUrl: c.icon, fit: BoxFit.contain, errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, color: subtle, size: 20))
-                    : Icon(Icons.live_tv_rounded, color: subtle, size: 20),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(c.name, maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, height: 1.15)),
-            ),
-          ],
-        ),
-      ),
+      nowEpg: nowEpg,
+      nextEpg: next,
     );
-  }
-
-  /// Some providers return overlapping or duplicate EPG entries, which would
-  /// stack program blocks on top of each other. Sort by start and keep a clean
-  /// non-overlapping sequence (drop zero-length and any entry that overlaps the
-  /// one already kept).
-  List<EpgEntry> _clean(List<EpgEntry> list) {
-    final sorted = [...list]..sort((a, b) => a.start.compareTo(b.start));
-    final out = <EpgEntry>[];
-    DateTime? lastEnd;
-    for (final e in sorted) {
-      if (e.end.difference(e.start).inMinutes <= 0) continue;
-      if (lastEnd != null && e.start.isBefore(lastEnd)) continue;
-      out.add(e);
-      lastEnd = e.end;
-    }
-    return out;
   }
 
   Widget _row(LiveStream c, int chIndex) {
-    return SizedBox(
-      width: _totalW,
-      height: _rowH,
-      child: FutureBuilder<List<EpgEntry>>(
-        future: EpgCache.instance.fullDay(widget.client, c.streamId),
-        builder: (_, snap) {
-          final list = _clean(snap.data ?? const <EpgEntry>[]);
-          return Stack(
-            children: [
-              Positioned(left: 0, right: 0, bottom: 0, child: Divider(height: 1, color: line)),
-              if (list.isEmpty && snap.connectionState == ConnectionState.done)
-                Positioned(left: 10, top: 0, bottom: 0, child: Center(child: Text('No guide data', style: TextStyle(color: subtle, fontSize: 12))))
-              else
-                for (final e in list) ..._maybeBlock(c, chIndex, e),
-            ],
-          );
-        },
-      ),
+    return FutureBuilder<List<EpgEntry>>(
+      future: EpgCache.instance.fullDay(widget.client, c.streamId),
+      builder: (_, snap) {
+        final list = _clean(snap.data ?? const <EpgEntry>[]);
+        if (list.isEmpty) return const SizedBox.shrink();
+
+        // Build hour blocks - group programs by their start hour
+        final grouped = <int, List<EpgEntry>>{};
+        for (final e in list) {
+          final hour = e.start.hour;
+          grouped[hour] = grouped[hour] ?? <EpgEntry>[];
+          grouped[hour]!.add(e);
+        }
+
+        final hours = grouped.keys.toList()..sort();
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: hours.map((hour) {
+            final entries = grouped[hour]!;
+
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Hour row label
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                  child: Text(
+                    _hhmm(_windowStart.add(Duration(hours: hour))),
+                    style: TextStyle(color: muted, fontSize: 10, fontWeight: FontWeight.w600),
+                  ),
+                ),
+                // Programs in this hour as horizontal blocks
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: entries.map((e) {
+                    final startMin = e.start.difference(_windowStart).inMinutes;
+                    final duration = e.end.difference(e.start).inMinutes;
+                    final pxStart = startMin * _pxPerMin;
+                    final pxDur = duration * _pxPerMin;
+                    final pxWidth = pxDur.clamp(40.0, _totalW);
+
+                    final isNow = e.isNow;
+                    final isPast = e.isPast && !e.isNow;
+
+                    return GestureDetector(
+                      onTap: () => _onTapProgram(c, chIndex, e),
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 120),
+                        width: pxWidth,
+                        height: 36,
+                        decoration: BoxDecoration(
+                          color: isNow
+                              ? accent.withValues(alpha: 0.25)
+                              : isPast
+                                  ? line.withValues(alpha: 0.3)
+                                  : surfaceHi.withValues(alpha: 0.6),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: isNow ? accent.withValues(alpha: 0.7) : line,
+                            width: isNow ? 1.5 : 1,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisAlignment: MainAxisAlignment.start,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            // Start time
+                            Padding(
+                              padding: const EdgeInsets.only(left: 6, top: 2),
+                              child: Text(
+                                _hhmm(e.start),
+                                style: TextStyle(
+                                  color: isNow ? accent : subtle,
+                                  fontSize: 9,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            // Program title (ellipsis if too long)
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.only(left: 6, top: 2, bottom: 2),
+                                child: Text(
+                                  e.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    color: isNow ? accent : textHi,
+                                    fontSize: 9.5,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
+              ],
+            );
+          }).toList(),
+        );
+      },
     );
   }
 
-  List<Widget> _maybeBlock(LiveStream c, int chIndex, EpgEntry e) {
-    final startMin = e.start.difference(_windowStart).inMinutes;
-    final endMin = e.end.difference(_windowStart).inMinutes;
-    if (endMin <= 0 || startMin >= _windowMinutes) return const [];
-    final l = startMin.clamp(0, _windowMinutes) * _pxPerMin;
-    final r = endMin.clamp(0, _windowMinutes) * _pxPerMin;
-    final w = (r - l).clamp(2.0, _totalW);
-    return [
-      Positioned(
-        left: l,
-        top: 4,
-        bottom: 5,
-        width: w > 3 ? w - 3 : w,
-        child: GestureDetector(
-          onTap: () => _onTapProgram(c, chIndex, e),
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 6),
-            decoration: BoxDecoration(
-              color: e.isNow ? accent.withValues(alpha: 0.18) : surfaceHi.withValues(alpha: 0.45),
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: e.isNow ? accent.withValues(alpha: 0.7) : line),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Text(e.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        fontWeight: FontWeight.w700,
-                        fontSize: 12,
-                        color: e.isPast && !e.isNow ? muted : textHi)),
-                const SizedBox(height: 2),
-                Row(
-                  children: [
-                    Text(_hhmm(e.start), style: TextStyle(color: e.isNow ? accent : subtle, fontSize: 10.5, fontWeight: FontWeight.w600)),
-                    if (_canCatchUp(c, e)) ...[
-                      const SizedBox(width: 5),
-                      Icon(Icons.history_rounded, size: 11, color: subtle),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    ];
+  void _onRecordToggle() {
+    _toast('Grabación iniciada');
   }
-}
+
+  void _onFavoriteToggle() {
+    _toast('Favorito actualizado');
+  }

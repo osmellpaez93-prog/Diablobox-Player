@@ -1,4 +1,4 @@
-import 'dart:ui';
+﻿import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -76,7 +76,7 @@ class Wordmark extends StatelessWidget {
   }
 }
 
-/// Just the beam mark (no wordmark) — used where space is tight (collapsed rail).
+/// Just the beam mark (no wordmark) â€” used where space is tight (collapsed rail).
 class DBMark extends StatelessWidget {
   final double size; // height of the mark
   const DBMark({super.key, this.size = 24});
@@ -173,7 +173,7 @@ class SearchField extends StatelessWidget {
   final String hint;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
-  final VoidCallback? onTap; // read-only mode (e.g. Home → opens Search)
+  final VoidCallback? onTap; // read-only mode (e.g. Home â†’ opens Search)
   final bool readOnly;
   final Widget? trailing;
   const SearchField({
@@ -265,7 +265,7 @@ class Aurora extends StatelessWidget {
 }
 
 /// Branded loading splash.
-/// Wraps a skeleton layout in a single "light" band that sweeps across it —
+/// Wraps a skeleton layout in a single "light" band that sweeps across it â€”
 /// the shared engine behind [BrandedLoading] and [GridLoading].
 class _ShimmerSweep extends StatefulWidget {
   final Widget child;
@@ -291,7 +291,7 @@ class _ShimmerSweepState extends State<_ShimmerSweep> with SingleTickerProviderS
       animation: _c,
       child: widget.child,
       builder: (context, child) {
-        final x = -1.4 + 2.8 * _c.value; // band travels left → right, off-screen both ends
+        final x = -1.4 + 2.8 * _c.value; // band travels left â†’ right, off-screen both ends
         return ShaderMask(
           blendMode: BlendMode.srcATop,
           shaderCallback: (rect) => LinearGradient(
@@ -310,7 +310,7 @@ class _ShimmerSweepState extends State<_ShimmerSweep> with SingleTickerProviderS
 Widget _skelBox(double w, double h, {double r = 12}) =>
     Container(width: w, height: h, decoration: BoxDecoration(color: surfaceHi, borderRadius: BorderRadius.circular(r)));
 
-/// A shimmer skeleton loader — a hero block + poster rows with a light sweep
+/// A shimmer skeleton loader â€” a hero block + poster rows with a light sweep
 /// gliding across. No spinner, no logo, no text; it reads as the page
 /// materialising. Used for full pages (Home, Discover, detail).
 class BrandedLoading extends StatelessWidget {
@@ -353,7 +353,7 @@ class BrandedLoading extends StatelessWidget {
   }
 }
 
-/// A shimmer skeleton shaped like a poster/channel grid — matches what's about
+/// A shimmer skeleton shaped like a poster/channel grid â€” matches what's about
 /// to load on Search / Movies / Series / Live, so there's no misleading hero
 /// block. Fills its parent.
 class GridLoading extends StatelessWidget {
@@ -710,4 +710,376 @@ class ChannelCard extends StatelessWidget {
         .fadeIn(duration: 300.ms, delay: (index.clamp(0, 12) * 28).ms)
         .slideY(begin: 0.08, end: 0, curve: Curves.easeOutCubic);
   }
+}
+\n\nclass _ActionButtons extends StatelessWidget {
+  final LiveStream channel;
+  final bool isNow;
+  final VoidCallback? onVerify;
+  final VoidCallback? onRecord;
+  final VoidCallback? onFavorite;
+
+  const _ActionButtons({
+    required this.channel,
+    required this.isNow,
+    this.onVerify,
+    this.onRecord,
+    this.onFavorite,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.end,
+      children: [
+        // Ver button (primary)
+        PillButton(
+          icon: isNow ? Icons.play_arrow_rounded : Icons.schedule_rounded,
+          label: isNow ? 'Ver' : 'Próximo',
+          onTap: onVerify ?? () {},
+          filled: true,
+        ),
+        const SizedBox(height: 8),
+        // Grabar button (glass)
+        PillButton(
+          icon: Icons.fiber_manual_record_rounded,
+          label: 'Grabar',
+          onTap: onRecord ?? () {},
+          filled: false,
+        ),
+        const SizedBox(height: 8),
+        // Favorito button (glass)
+        PillButton(
+          icon: Icons.star_rounded,
+          label: 'Favorito',
+          onTap: onFavorite ?? () {},
+          filled: false,
+        ),
+      ],
+    );
+  }
+}
+
+/// Enriched live channel card with EPG info and lateral preview on hover
+class _LiveCard extends StatefulWidget {
+  final LiveStream channel;
+  final int index;
+  final VoidCallback onTap;
+  final EpgEntry? nowEpg;
+  final EpgEntry? nextEpg;
+
+  const _LiveCard({
+    required this.channel,
+    required this.index,
+    required this.onTap,
+    this.nowEpg,
+    this.nextEpg,
+  });
+
+  @override
+  State<_LiveCard> createState() => _LiveCardState();
+}
+
+class _LiveCardState extends State<_LiveCard> {
+  bool _hover = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.channel;
+    final nowEpg = widget.nowEpg;
+    final nextEpg = widget.nextEpg;
+    final isLive = nowEpg?.isNow ?? false;
+    final progTitle = isLive ? (nowEpg?.title ?? 'Live now') : (nowEpg?.title ?? nextEpg?.title ?? '');
+    final progTime = isLive ? '' : (nowEpg != null ? '${_hhmm(nowEpg.start)} - ${_hhmm(nowEpg.end)}' : (nextEpg != null ? '${_hhmm(nextEpg.start)} - ${_hhmm(nextEpg.end)}' : ''));
+
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hover = true),
+      onExit: (_) => setState(() => _hover = false),
+      child: FocusableTap(
+        onTap: widget.onTap,
+        builder: (context, active) => AnimatedScale(
+          scale: (active || _hover) ? 1.04 : 1.0,
+          duration: const Duration(milliseconds: 150),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 150),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              boxShadow: (active || _hover)
+                  ? [BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 22, offset: const Offset(0, 10))]
+                  : null,
+            ),
+            child: Stack(
+              children: [
+                // Main card
+                Container(
+                  width: 180,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(16),
+                    gradient: LinearGradient(
+                      begin: Alignment.topLeft,
+                      end: Alignment.bottomRight,
+                      colors: [surfaceHi, surface],
+                    ),
+                    border: Border.all(color: line),
+                    boxShadow: glow(Colors.black, blur: 12, y: 6, a: 0.4),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      // Channel logo
+                      AspectRatio(
+                        aspectRatio: 1,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(12),
+                          child: c.icon.isNotEmpty
+                              ? CachedNetworkImage(
+                                  imageUrl: c.icon,
+                                  fit: BoxFit.contain,
+                                  fadeInDuration: const Duration(milliseconds: 200),
+                                  errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, color: subtle, size: 30),
+                                )
+                              : Icon(Icons.live_tv_rounded, color: subtle, size: 30),
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      // Channel name
+                      Text(c.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
+                      const SizedBox(height: 6),
+                      // LIVE badge
+                      if (isLive)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                          decoration: BoxDecoration(color: const Color(0xFFFF3B5C), borderRadius: BorderRadius.circular(8)),
+                          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.circle, color: Colors.white, size: 5),
+                            SizedBox(width: 4),
+                            Text('LIVE',
+                                style: TextStyle(fontSize: 8.5, fontWeight: FontWeight.w800, letterSpacing: 0.4, color: Colors.white)),
+                          ]),
+                        ),
+                      const SizedBox(height: 8),
+                      // Current/Next program info
+                      if (progTitle.isNotEmpty) ...[
+                        Text(progTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(fontSize: 11, color: textHi, fontWeight: FontWeight.w600)),
+                        if (progTime.isNotEmpty)
+                          Text(progTime, style: TextStyle(fontSize: 10, color: subtle)),
+                      ],
+                      const SizedBox(height: 6),
+                      // Quality badges
+                      Wrap(
+                        spacing: 4,
+                        children: [
+                          if (c.hd) _miniBadge('HD'),
+                          if (c.fhd) _miniBadge('FHD'),
+                          if (c.fourK) _miniBadge('4K'),
+                          if (c.hasArchive) _miniBadge('Catch-up', color: accent),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+                // Lateral EPG preview on hover
+                if (_hover && (nowEpg != null || nextEpg != null))
+                  _EpgPreviewPopup(
+                    channel: c,
+                    nowEpg: nowEpg,
+                    nextEpg: nextEpg,
+                    afterNextEpg: _getAfterNextEpg(),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      )
+          .animate()
+          .fadeIn(duration: 300.ms, delay: (widget.index.clamp(0, 12) * 28).ms)
+          .slideY(begin: 0.08, end: 0, curve: Curves.easeOutCubic),
+    );
+  }
+
+  String _hhmm(DateTime d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.hour)}:${two(d.minute)}';
+  }
+
+  Widget _miniBadge(String label, {Color? color}) => Container(
+    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+    decoration: BoxDecoration(color: color ?? surfaceHi, borderRadius: BorderRadius.circular(6), border: Border.all(color: line)),
+    child: Text(label, style: TextStyle(fontSize: 8, fontWeight: FontWeight.w600, color: color ?? textHi)),
+  );
+
+  EpgEntry? _getAfterNextEpg() {
+    // This would need access to full EPG - simplified for now
+    return null;
+  }
+}
+
+/// Lateral EPG preview popup showing current, next, and after-next programs
+class _EpgPreviewPopup extends StatelessWidget {
+  final LiveStream channel;
+  final EpgEntry? nowEpg;
+  final EpgEntry? nextEpg;
+  final EpgEntry? afterNextEpg;
+
+  const _EpgPreviewPopup({
+    required this.channel,
+    this.nowEpg,
+    this.nextEpg,
+    this.afterNextEpg,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final entries = <Widget>[];
+    final now = DateTime.now();
+
+    if (nowEpg != null) {
+      entries.add(_EpgPreviewItem(
+        entry: nowEpg,
+        label: 'AHORA',
+        isNow: true,
+        channel: channel,
+      ));
+    }
+    if (nextEpg != null) {
+      entries.add(_EpgPreviewItem(
+        entry: nextEpg,
+        label: 'PRÓXIMO',
+        isNow: false,
+        channel: channel,
+      ));
+    }
+    if (afterNextEpg != null) {
+      entries.add(_EpgPreviewItem(
+        entry: afterNextEpg,
+        label: 'DESPUÉS',
+        isNow: false,
+        channel: channel,
+      ));
+    }
+
+    if (entries.isEmpty) return const SizedBox.shrink();
+
+    return Positioned(
+      left: 180,
+      top: 0,
+      bottom: 0,
+      child: Material(
+        elevation: 16,
+        borderRadius: BorderRadius.circular(16),
+        child: Container(
+          width: 320,
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: line),
+            boxShadow: glow(Colors.black, blur: 24, y: 12, a: 0.5),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(8),
+                    child: channel.icon.isNotEmpty
+                        ? CachedNetworkImage(imageUrl: channel.icon, width: 32, height: 32, fit: BoxFit.cover, errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, color: subtle, size: 20))
+                        : Icon(Icons.live_tv_rounded, color: subtle, size: 20),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(channel.name, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14), maxLines: 1, overflow: TextOverflow.ellipsis)),
+                ],
+              ),
+              const SizedBox(height: 12),
+              ...entries,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _EpgPreviewItem extends StatelessWidget {
+  final EpgEntry entry;
+  final String label;
+  final bool isNow;
+  final LiveStream channel;
+
+  const _EpgPreviewItem({required this.entry, required this.label, required this.isNow, required this.channel});
+
+  @override
+  Widget build(BuildContext context) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    final startStr = '${two(entry.start.hour)}:${two(entry.start.minute)}';
+    final endStr = '${two(entry.end.hour)}:${two(entry.end.minute)}';
+    final duration = entry.durationMinutes;
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: isNow ? accent.withValues(alpha: 0.15) : surfaceHi,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: isNow ? accent.withValues(alpha: 0.5) : line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                decoration: BoxDecoration(
+                  color: isNow ? accent : subtle,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+                child: Text(label, style: const TextStyle(fontSize: 8.5, fontWeight: FontWeight.w700, color: Colors.white)),
+              ),
+              const Spacer(),
+              Text('$startStr - $endStr', style: TextStyle(fontSize: 10, color: muted)),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(entry.title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: textHi), maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (entry.description.isNotEmpty) ...[
+            const SizedBox(height: 4),
+            Text(entry.description, style: TextStyle(fontSize: 11, color: subtle), maxLines: 3, overflow: TextOverflow.ellipsis),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            children: [
+              if (entry.isNow && channel.hasArchive)
+                _miniActionBtn('Ver desde inicio', Icons.replay_rounded),
+              if (!entry.isNow)
+                _miniActionBtn('Recordar', Icons.notifications_rounded),
+              if (entry.isPast && channel.hasArchive)
+                _miniActionBtn('Catch-up', Icons.history_rounded),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _miniActionBtn(String label, IconData icon) => Container(
+    margin: const EdgeInsets.only(right: 6),
+    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+    decoration: BoxDecoration(color: accent.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8), border: Border.all(color: accent.withValues(alpha: 0.3))),
+    child: Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 12, color: accent),
+      const SizedBox(width: 4),
+      Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: accent)),
+    ]),
+  );
 }
