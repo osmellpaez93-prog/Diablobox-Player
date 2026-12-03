@@ -174,9 +174,9 @@ ThemeData buildTheme(Palette p) {
 class ThemeController {
   ThemeController._();
   static final ThemeController instance = ThemeController._();
-  static const _key = 'lumen_theme_mode';
+  static const _key = 'diablobox_theme_mode';
 
-  static const _accentKey = 'lumen_accent_color';
+  static const _accentKey = 'diablobox_accent_color';
 
   final ValueNotifier<ThemeMode> mode = ValueNotifier(ThemeMode.dark);
   final ValueNotifier<Color> accent = ValueNotifier(defaultAccent);

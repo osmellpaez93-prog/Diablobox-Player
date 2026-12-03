@@ -11,8 +11,8 @@ import 'models.dart';
 /// secure). On macOS/desktop the Keychain needs entitlements a local build
 /// doesn't have (error -34018), so we use SharedPreferences there instead.
 class Store {
-  static const _kActive = 'lumen_active';
-  static const _kProfiles = 'lumen_profiles';
+  static const _kActive = 'diablobox_active';
+  static const _kProfiles = 'diablobox_profiles';
   static const _secure = FlutterSecureStorage();
   static final bool _useSecure = !kIsWeb && Platform.isIOS;
 

@@ -55,7 +55,7 @@ class _FocusableTapState extends State<FocusableTap> {
   }
 }
 
-/// The Lumen wordmark: a violet play-beam mark + "Lumen" in Manrope. Rendered
+/// The DiabloBox wordmark: a violet play-beam mark + "DB Player" in Manrope. Rendered
 /// natively (not from SVG) so the font renders reliably and it adapts to theme.
 class Wordmark extends StatelessWidget {
   final double size; // text font size
@@ -68,7 +68,7 @@ class Wordmark extends StatelessWidget {
       children: [
         CustomPaint(size: Size(size * 0.66, size * 0.92), painter: _BeamMark(accent)),
         SizedBox(width: size * 0.26),
-        Text('Lumen',
+        Text('DB Player',
             style: GoogleFonts.manrope(
                 fontSize: size, fontWeight: FontWeight.w800, color: textHi, letterSpacing: -0.5, height: 1)),
       ],
@@ -77,9 +77,9 @@ class Wordmark extends StatelessWidget {
 }
 
 /// Just the beam mark (no wordmark) — used where space is tight (collapsed rail).
-class LumenMark extends StatelessWidget {
+class DBMark extends StatelessWidget {
   final double size; // height of the mark
-  const LumenMark({super.key, this.size = 24});
+  const DBMark({super.key, this.size = 24});
   @override
   Widget build(BuildContext context) => CustomPaint(size: Size(size * 0.72, size), painter: _BeamMark(accent));
 }

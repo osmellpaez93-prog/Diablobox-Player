@@ -40,11 +40,11 @@ Future<void> main() async {
         ),
       );
 
-  runApp(const LumenApp());
+  runApp(const DiabloBoxApp());
 }
 
-class LumenApp extends StatelessWidget {
-  const LumenApp({super.key});
+class DiabloBoxApp extends StatelessWidget {
+  const DiabloBoxApp({super.key});
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -58,7 +58,7 @@ class LumenApp extends StatelessWidget {
         final platform = MediaQuery.maybePlatformBrightnessOf(context) ?? Brightness.dark;
         resolvePalette(mode, platform);
         return MaterialApp(
-          title: 'Lumen',
+          title: 'DiabloBox Player',
           debugShowCheckedModeBanner: false,
           navigatorKey: rootNavKey,
           theme: buildTheme(lightPaletteFor(accent)),

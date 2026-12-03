@@ -317,12 +317,12 @@ class _SidebarState extends State<_Sidebar> {
         child: Row(
           children: [
             // brand mark stays fixed in the collapsed column; wordmark fades in
-            SizedBox(width: _railCollapsed, child: Center(child: LumenMark(size: 22))),
+            SizedBox(width: _railCollapsed, child: Center(child: DBMark(size: 22))),
             Expanded(
               child: ClipRect(
                 child: Row(
                   children: [
-                    Text('Lumen',
+                    Text('DiabloBox',
                         style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: textHi, letterSpacing: -0.5)),
                     const Spacer(),
                     IconButton(

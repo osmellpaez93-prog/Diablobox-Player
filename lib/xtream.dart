@@ -50,7 +50,7 @@ class XtreamClient {
   final XtreamCredentials creds;
   XtreamClient(this.creds);
 
-  static const _ua = 'Lumen/1.0 (Flutter)';
+  static const _ua = 'DiabloBox/1.0 (Flutter)';
   static const _timeout = Duration(seconds: 25);
 
   // ---- plain M3U mode state (populated lazily by _ensureM3u) ----

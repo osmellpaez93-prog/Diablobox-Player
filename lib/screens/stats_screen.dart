@@ -67,7 +67,7 @@ class _StatsScreenState extends State<StatsScreen> {
                       children: [
                         IconButton(onPressed: () => Navigator.of(context).pop(), icon: const Icon(Icons.arrow_back_rounded)),
                         const SizedBox(width: 4),
-                        const Text('Your Lumen', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+                        const Text('DiabloBox', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
                         const Spacer(),
                         if (s.total > 0)
                           TextButton(onPressed: s.reset, child: Text('Reset', style: TextStyle(color: accent, fontWeight: FontWeight.w700))),

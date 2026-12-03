@@ -90,7 +90,7 @@ class Downloads extends ChangeNotifier {
       base = await getDownloadsDirectory();
     } catch (_) {}
     base ??= await getApplicationDocumentsDirectory();
-    _dir = Directory('${base.path}/Lumen');
+    _dir = Directory('${base.path}/DiabloBox');
     if (!await _dir!.exists()) await _dir!.create(recursive: true);
     try {
       final index = File('${_dir!.path}/index.json');
