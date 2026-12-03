@@ -139,7 +139,7 @@ class LumenApp extends StatelessWidget {
         final mode = ThemeController.instance.mode.value;
         final accent = ThemeController.instance.accent.value;
         return MaterialApp(
-          title: 'Lumen',
+          title: 'DiabloBox Player',
           debugShowCheckedModeBanner: false,
           navigatorKey: rootNavKey,
           theme: buildTheme(lightPaletteFor(accent)),

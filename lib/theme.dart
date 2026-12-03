@@ -6,7 +6,7 @@ import 'device_profile.dart';
 /// Remote/desktop focus is navigation feedback, not a touch selection state.
 bool get lumenShowsNavigationFocus => !DeviceProfile.isMobileApp;
 
-// Lumen's "night cinema" system. The canvas stays neutral so artwork remains
+// DiabloBox's "night cinema" system. The canvas stays neutral so artwork remains
 // the loudest thing on screen; the user-selected accent behaves like a small
 // signal light instead of tinting every surface.
 
@@ -57,12 +57,12 @@ Duration lumenMotionDuration(
 
 /// A proportional corner scale keeps component hierarchy intact while letting
 /// the viewer choose how crisp or soft the entire interface feels.
-enum LumenCornerStyle {
+enum DiabloBoxCornerStyle {
   crisp('Crisp', 'Nearly square, precise corners', .25),
-  balanced('Balanced', 'Lumen’s default shape language', 1),
+  balanced('Balanced', 'DiabloBox’s default shape language', 1),
   soft('Soft', 'Generously rounded surfaces', 1.8);
 
-  const LumenCornerStyle(this.label, this.description, this.multiplier);
+  const DiabloBoxCornerStyle(this.label, this.description, this.multiplier);
 
   final String label;
   final String description;
@@ -71,12 +71,12 @@ enum LumenCornerStyle {
 
 /// Focus treatments remain visible on every background while offering a calm
 /// desktop mode and stronger ten-foot TV choices.
-enum LumenFocusStyle {
+enum DiabloBoxFocusStyle {
   outline('Outline', 'Crisp border, no shadow or zoom', 1, 3, 0),
   lift('Lift', 'Raised edge with a drop shadow', 1.035, 1.5, 12),
   glow('Glow', 'Bright border with an accent halo', 1.02, 2.5, 18);
 
-  const LumenFocusStyle(
+  const DiabloBoxFocusStyle(
     this.label,
     this.description,
     this.scale,
@@ -91,9 +91,9 @@ enum LumenFocusStyle {
   final double blurRadius;
 }
 
-LumenCornerStyle get activeCornerStyle =>
+DiabloBoxCornerStyle get activeCornerStyle =>
     ThemeController.instance.corners.value;
-LumenFocusStyle get activeFocusStyle => ThemeController.instance.focus.value;
+DiabloBoxFocusStyle get activeFocusStyle => ThemeController.instance.focus.value;
 
 /// Resolves every authored component radius through the selected shape scale.
 /// Tiny 2–3 px details and intentionally pill-shaped values stay semantic.
@@ -102,10 +102,10 @@ double lumenCorner(double base) {
   return (base * activeCornerStyle.multiplier).clamp(3.5, 48.0);
 }
 
-List<BoxShadow> lumenFocusShadows(Color color, {LumenFocusStyle? style}) {
+List<BoxShadow> lumenFocusShadows(Color color, {DiabloBoxFocusStyle? style}) {
   style ??= activeFocusStyle;
   if (style.blurRadius <= 0) return const [];
-  if (style == LumenFocusStyle.lift) {
+  if (style == DiabloBoxFocusStyle.lift) {
     return [
       BoxShadow(
         color: Colors.black.withValues(alpha: isDark ? .55 : .22),
@@ -140,19 +140,19 @@ WidgetStateProperty<BorderSide?> lumenControlSide({
 /// Offline-safe type choices designed for both ten-foot TV interfaces and
 /// handheld screens. The device option deliberately has no family so Flutter
 /// uses the platform's native UI font.
-enum LumenFont {
-  lumen('Lumen', 'SpaceGrotesk', 'Geometric, open letterforms'),
+enum DiabloBoxFont {
+  lumen('DiabloBox', 'SpaceGrotesk', 'Geometric, open letterforms'),
   inter('Inter', 'Inter', 'Clean and highly readable'),
   device('Device', null, 'Use the system font');
 
-  const LumenFont(this.label, this.family, this.description);
+  const DiabloBoxFont(this.label, this.family, this.description);
 
   final String label;
   final String? family;
   final String description;
 }
 
-/// A named, deliberately small set of polished Lumen accents. Keeping this to
+/// A named, deliberately small set of polished DiabloBox accents. Keeping this to
 /// five avoids the "rainbow picker" look and makes each choice feel like a
 /// complete visual direction rather than a random colour.
 class AccentScheme {
@@ -629,12 +629,12 @@ class ThemeController {
 
   final ValueNotifier<ThemeMode> mode = ValueNotifier(ThemeMode.dark);
   final ValueNotifier<Color> accent = ValueNotifier(defaultAccent);
-  final ValueNotifier<LumenFont> font = ValueNotifier(LumenFont.lumen);
-  final ValueNotifier<LumenCornerStyle> corners = ValueNotifier(
-    LumenCornerStyle.balanced,
+  final ValueNotifier<DiabloBoxFont> font = ValueNotifier(DiabloBoxFont.lumen);
+  final ValueNotifier<DiabloBoxCornerStyle> corners = ValueNotifier(
+    DiabloBoxCornerStyle.balanced,
   );
-  final ValueNotifier<LumenFocusStyle> focus = ValueNotifier(
-    LumenFocusStyle.lift,
+  final ValueNotifier<DiabloBoxFocusStyle> focus = ValueNotifier(
+    DiabloBoxFocusStyle.lift,
   );
 
   /// Rebuild signal for appearance changes.
@@ -655,23 +655,23 @@ class ThemeController {
     if (c != null) accent.value = Color(c);
     final savedFont = p.getString(_fontKey);
     if (savedFont != null) {
-      font.value = LumenFont.values.firstWhere(
+      font.value = DiabloBoxFont.values.firstWhere(
         (option) => option.name == savedFont,
-        orElse: () => LumenFont.lumen,
+        orElse: () => DiabloBoxFont.lumen,
       );
     }
     final savedCorners = p.getString(_cornersKey);
     if (savedCorners != null) {
-      corners.value = LumenCornerStyle.values.firstWhere(
+      corners.value = DiabloBoxCornerStyle.values.firstWhere(
         (option) => option.name == savedCorners,
-        orElse: () => LumenCornerStyle.balanced,
+        orElse: () => DiabloBoxCornerStyle.balanced,
       );
     }
     final savedFocus = p.getString(_focusKey);
     if (savedFocus != null) {
-      focus.value = LumenFocusStyle.values.firstWhere(
+      focus.value = DiabloBoxFocusStyle.values.firstWhere(
         (option) => option.name == savedFocus,
-        orElse: () => LumenFocusStyle.lift,
+        orElse: () => DiabloBoxFocusStyle.lift,
       );
     }
   }
@@ -688,19 +688,19 @@ class ThemeController {
     await p.setInt(_accentKey, c.toARGB32());
   }
 
-  Future<void> setFont(LumenFont value) async {
+  Future<void> setFont(DiabloBoxFont value) async {
     font.value = value;
     final p = await SharedPreferences.getInstance();
     await p.setString(_fontKey, value.name);
   }
 
-  Future<void> setCorners(LumenCornerStyle value) async {
+  Future<void> setCorners(DiabloBoxCornerStyle value) async {
     corners.value = value;
     final p = await SharedPreferences.getInstance();
     await p.setString(_cornersKey, value.name);
   }
 
-  Future<void> setFocus(LumenFocusStyle value) async {
+  Future<void> setFocus(DiabloBoxFocusStyle value) async {
     focus.value = value;
     final p = await SharedPreferences.getInstance();
     await p.setString(_focusKey, value.name);

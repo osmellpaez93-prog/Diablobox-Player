@@ -1,4 +1,4 @@
-name: lumen_tv
+name: diablobox_player
 description: "A private media player for authorized playlists and services."
 
 flutter_launcher_icons:
