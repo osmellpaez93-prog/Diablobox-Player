@@ -3,7 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-// "Lumen" — a flat, single-accent system (no gradients). One refined violet
+// "DiabloBox" — a flat, single-accent system (no gradients). One refined violet
 // accent reads cleanly on both a near-black dark canvas and a soft-white light
 // canvas. Surfaces are solid; depth comes from a single neutral shadow.
 

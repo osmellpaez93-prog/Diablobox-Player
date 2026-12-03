@@ -230,7 +230,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
             child: Row(children: [
               Icon(Icons.insights_rounded, color: accent, size: 20),
               const SizedBox(width: 14),
-              const Expanded(child: Text('Your Lumen', style: TextStyle(fontWeight: FontWeight.w700))),
+              const Expanded(child: Text('Watch stats', style: TextStyle(fontWeight: FontWeight.w700))),
               Icon(Icons.chevron_right_rounded, color: subtle),
             ]),
           ),

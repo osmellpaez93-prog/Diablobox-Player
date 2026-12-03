@@ -39,7 +39,7 @@ class Updater {
   Future<UpdateInfo?> check() async {
     try {
       final res = await http
-          .get(Uri.parse(_releaseApi), headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'Lumen'})
+          .get(Uri.parse(_releaseApi), headers: {'Accept': 'application/vnd.github+json', 'User-Agent': 'DiabloBox'})
           .timeout(const Duration(seconds: 15));
       if (res.statusCode != 200) return null;
       final j = jsonDecode(res.body) as Map<String, dynamic>;
@@ -74,7 +74,7 @@ class Updater {
   Future<void> downloadAndInstall(UpdateInfo info, {void Function(double)? onProgress}) async {
     if (info.apkUrl == null) throw Exception('No Android build available.');
     final dir = await getTemporaryDirectory();
-    final file = File('${dir.path}/lumen-update-${info.build}.apk');
+    final file = File('${dir.path}/diablobox-update-${info.build}.apk');
     final client = http.Client();
     try {
       final resp = await client.send(http.Request('GET', Uri.parse(info.apkUrl!)));

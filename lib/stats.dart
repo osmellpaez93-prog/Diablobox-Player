@@ -2,7 +2,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-/// Accumulated watch statistics for the "Your Lumen" screen. Time is added in
+/// Accumulated watch statistics for the "DiabloBox" screen. Time is added in
 /// small increments by the playback controller while something is playing.
 class WatchStats extends ChangeNotifier {
   WatchStats._();

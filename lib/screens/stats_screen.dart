@@ -6,7 +6,7 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../xtream.dart';
 
-/// "Your Lumen" — watch-time stats: total time, this-week activity, the
+/// "DiabloBox" — watch-time stats: total time, this-week activity, the
 /// movie/series/live split, and top categories.
 class StatsScreen extends StatefulWidget {
   final XtreamClient client;
