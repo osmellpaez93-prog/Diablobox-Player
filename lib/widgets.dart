@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:google_fonts/google_fonts.dart';
+import 'models.dart';
 import 'theme.dart';
 
 /// Wraps a tappable element so it responds to BOTH mouse hover AND TV
@@ -711,14 +712,15 @@ class ChannelCard extends StatelessWidget {
         .slideY(begin: 0.08, end: 0, curve: Curves.easeOutCubic);
   }
 }
-\n\nclass _ActionButtons extends StatelessWidget {
+
+class ActionButtons extends StatelessWidget {
   final LiveStream channel;
   final bool isNow;
   final VoidCallback? onVerify;
   final VoidCallback? onRecord;
   final VoidCallback? onFavorite;
 
-  const _ActionButtons({
+  const ActionButtons({
     required this.channel,
     required this.isNow,
     this.onVerify,
@@ -761,14 +763,14 @@ class ChannelCard extends StatelessWidget {
 }
 
 /// Enriched live channel card with EPG info and lateral preview on hover
-class _LiveCard extends StatefulWidget {
+class LiveCard extends StatefulWidget {
   final LiveStream channel;
   final int index;
   final VoidCallback onTap;
   final EpgEntry? nowEpg;
   final EpgEntry? nextEpg;
 
-  const _LiveCard({
+  const LiveCard({
     required this.channel,
     required this.index,
     required this.onTap,
@@ -777,10 +779,10 @@ class _LiveCard extends StatefulWidget {
   });
 
   @override
-  State<_LiveCard> createState() => _LiveCardState();
+  State<LiveCard> createState() => _LiveCardState();
 }
 
-class _LiveCardState extends State<_LiveCard> {
+class _LiveCardState extends State<LiveCard> {
   bool _hover = false;
 
   @override
@@ -877,9 +879,6 @@ class _LiveCardState extends State<_LiveCard> {
                       Wrap(
                         spacing: 4,
                         children: [
-                          if (c.hd) _miniBadge('HD'),
-                          if (c.fhd) _miniBadge('FHD'),
-                          if (c.fourK) _miniBadge('4K'),
                           if (c.hasArchive) _miniBadge('Catch-up', color: accent),
                         ],
                       ),
@@ -892,7 +891,7 @@ class _LiveCardState extends State<_LiveCard> {
                     channel: c,
                     nowEpg: nowEpg,
                     nextEpg: nextEpg,
-                    afterNextEpg: _getAfterNextEpg(),
+                    afterNextEpg: null,
                   ),
               ],
             ),
@@ -939,7 +938,6 @@ class _EpgPreviewPopup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final entries = <Widget>[];
-    final now = DateTime.now();
 
     if (nowEpg != null) {
       entries.add(_EpgPreviewItem(
@@ -1011,7 +1009,7 @@ class _EpgPreviewPopup extends StatelessWidget {
 }
 
 class _EpgPreviewItem extends StatelessWidget {
-  final EpgEntry entry;
+  final EpgEntry? entry;
   final String label;
   final bool isNow;
   final LiveStream channel;
@@ -1020,10 +1018,11 @@ class _EpgPreviewItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final e = entry;
+    if (e == null) return const SizedBox.shrink();
     String two(int n) => n.toString().padLeft(2, '0');
-    final startStr = '${two(entry.start.hour)}:${two(entry.start.minute)}';
-    final endStr = '${two(entry.end.hour)}:${two(entry.end.minute)}';
-    final duration = entry.durationMinutes;
+    final startStr = '${two(e.start.hour)}:${two(e.start.minute)}';
+    final endStr = '${two(e.end.hour)}:${two(e.end.minute)}';
 
     return Container(
       margin: const EdgeInsets.only(bottom: 10),
@@ -1051,19 +1050,19 @@ class _EpgPreviewItem extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 6),
-          Text(entry.title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: textHi), maxLines: 2, overflow: TextOverflow.ellipsis),
-          if (entry.description.isNotEmpty) ...[
+          Text(e.title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: textHi), maxLines: 2, overflow: TextOverflow.ellipsis),
+          if (e.description.isNotEmpty) ...[
             const SizedBox(height: 4),
-            Text(entry.description, style: TextStyle(fontSize: 11, color: subtle), maxLines: 3, overflow: TextOverflow.ellipsis),
+            Text(e.description, style: TextStyle(fontSize: 11, color: subtle), maxLines: 3, overflow: TextOverflow.ellipsis),
           ],
           const SizedBox(height: 8),
           Row(
             children: [
-              if (entry.isNow && channel.hasArchive)
+              if (e.isNow && channel.hasArchive)
                 _miniActionBtn('Ver desde inicio', Icons.replay_rounded),
-              if (!entry.isNow)
+              if (!e.isNow)
                 _miniActionBtn('Recordar', Icons.notifications_rounded),
-              if (entry.isPast && channel.hasArchive)
+              if (e.isPast && channel.hasArchive)
                 _miniActionBtn('Catch-up', Icons.history_rounded),
             ],
           ),
