@@ -2,6 +2,7 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'dart:async';
+import 'dart:math' as math;
 import '../catalog_cache.dart';
 import '../home_config.dart';
 import '../library.dart';
@@ -19,20 +20,17 @@ import 'series_detail_screen.dart';
 
 String _year(String s) => RegExp(r'(19|20)\d{2}').firstMatch(s)?.group(0) ?? '';
 
-/// Strip provider filename cruft from a title — year, quality tags, dots — so
-/// the hero shows a clean name (e.g. "Soul (2020).(4K)" → "Soul").
 String _clean(String s) {
   var t = s;
-  t = t.replaceAll(RegExp(r'\((?:19|20)\d{2}\)'), ''); // (2020)
+  t = t.replaceAll(RegExp(r'\((?:19|20)\d{2}\)'), '');
   t = t.replaceAll(RegExp(r'\b(?:4K|UHD|FHD|HD|SD|HQ|1080p|720p|2160p|HEVC|x26[45]|DV|HDR)\b', caseSensitive: false), '');
-  t = t.replaceAll(RegExp(r'[._]+'), ' '); // dots/underscores → space
-  t = t.replaceAll(RegExp(r'\(\s*\)|\[\s*\]'), ''); // empty brackets left behind
+  t = t.replaceAll(RegExp(r'[._]+'), ' ');
+  t = t.replaceAll(RegExp(r'\(\s*\)|\[\s*\]'), '');
   t = t.replaceAll(RegExp(r'\s{2,}'), ' ').trim();
-  t = t.replaceAll(RegExp(r'[-|·•:]\s*$'), '').trim(); // trailing separators
+  t = t.replaceAll(RegExp(r'[-|·•:]\s*$'), '').trim();
   return t.isEmpty ? s : t;
 }
 
-/// A single browsable item for shelves / hero.
 class HItem {
   final String name;
   final String image;
@@ -73,20 +71,17 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   }
 
   Future<void> _pullRefresh() async {
-    refreshContent(); // clears caches + bumps the notifier (reloads _future)
+    refreshContent();
     await _future;
   }
 
   Future<_HomeData> _loadHome() async {
     final c = widget.client;
-    // Shared, retried category cache (reused by Search / Live too).
     final catsF = Future.wait([
       CatalogCache.instance.vod(c),
       CatalogCache.instance.series(c),
       CatalogCache.instance.live(c),
     ]);
-    // Whole VOD catalog → derive genuinely different pools (newest / top-rated)
-    // so the hero + shelves don't all echo the first category.
     final allVodF = c
         .vodStreams(null)
         .then((l) => l.where((m) => m.icon.isNotEmpty).toList())
@@ -102,7 +97,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       () => _push(MovieDetailScreen(client: widget.client, movie: m)));
   HItem _series(Series s) => HItem(s.name, s.cover, s.rating, _year(s.releaseDate.isEmpty ? s.name : s.releaseDate),
       () => _push(SeriesDetailScreen(client: widget.client, seriesId: s.seriesId, title: s.name)));
-  /// Build a live shelf whose items share one channel playlist (next/prev zap).
+
   List<HItem> _liveShelf(List<LiveStream> chans) {
     final pl = chans
         .map((s) => PlayerItem(
@@ -127,11 +122,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         .toList();
   }
 
-  /// A varied hero pool: a few titles from a spread of DIFFERENT categories
-  /// (skipping the first, which feeds Top 10), interleaved + de-duplicated.
   Future<List<VodStream>> _heroPool(XtreamClient c, List<Category> cats) async {
     if (cats.isEmpty) return const <VodStream>[];
-    // Prefer categories after the first; fall back to the first if that's all.
     final chosen = cats.length > 1 ? cats.skip(1).take(5).toList() : cats.take(1).toList();
     final lists = await Future.wait(chosen.map((cat) => c
         .vodStreams(cat.id)
@@ -139,7 +131,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         .catchError((_) => <VodStream>[])));
     final seen = <String>{};
     final out = <VodStream>[];
-    // Interleave (one from each category per round) for maximum variety.
     for (var round = 0; round < 3 && out.length < 8; round++) {
       for (final l in lists) {
         if (round < l.length && seen.add('${l[round].streamId}')) {
@@ -153,14 +144,12 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
   void _push(Widget w) => Navigator.of(context).push(MaterialPageRoute(builder: (_) => w));
 
-  /// Resume a continue-watching entry straight into the player.
   void _resume(Progress pr) {
     PlaybackController.instance.open([
       PlayerItem(pr.url, pr.title, progressKey: pr.key, poster: pr.poster, ext: pr.ext),
     ], 0);
   }
 
-  /// Re-open a recently-watched item by reconstructing its destination.
   void _openRecent(MediaRef r) {
     switch (r.kind) {
       case 'movie':
@@ -176,8 +165,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     }
   }
 
-  /// Continue-watching + recently-watched rows, rebuilt when the library changes.
-  /// [continueRow] is turned off on desktop where the bento tile covers it.
   Widget _libraryRows({bool continueRow = true}) {
     final cont = continueRow ? Library.instance.continueWatching() : const <Progress>[];
     final recent = Library.instance.recent;
@@ -213,8 +200,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
               padding: const EdgeInsets.symmetric(horizontal: 16),
               itemCount: recent.length,
               separatorBuilder: (_, _) => const SizedBox(width: 14),
-              // Uniform 2:3 cards for BOTH movies and channels (logo contained on
-              // a dark tile), with the title overlaid on a scrim so it's readable.
               itemBuilder: (_, i) => _RecentCard(item: recent[i], index: i, onTap: () => _openRecent(recent[i])),
             ),
           ),
@@ -225,8 +210,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
   void _openMovie(VodStream m) => _push(MovieDetailScreen(client: widget.client, movie: m));
 
-  // ── Bento quick-access row (desktop) ──────────────────────────────────────
-  // Big "Continue / Start watching" tile + a Live-now tile + a Surprise-me tile.
+  // ── BENTO ROW FUTURISTA ──────────────────────────────────────────────────
   Widget _bentoRow(XtreamClient c, _HomeData d, Future<List<VodStream>> pool) {
     final pad = isWide(context) ? 20.0 : 16.0;
     if (isWide(context)) {
@@ -247,7 +231,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
         ),
       );
     }
-    // Phone: a big Continue tile, then Live + Surprise side by side.
     return Padding(
       padding: EdgeInsets.fromLTRB(pad, 24, pad, 0),
       child: Column(
@@ -270,6 +253,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     );
   }
 
+  // ── BENTO TILE FUTURISTA con borde holográfico ───────────────────────────
   Widget _bentoTile({
     required String? image,
     required IconData icon,
@@ -281,6 +265,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     IconData? fallbackIcon,
     required VoidCallback onTap,
   }) {
+    final baseColor = tint ?? accent;
     return HoverScale(
       child: GestureDetector(
         onTap: onTap,
@@ -289,22 +274,67 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
           child: Stack(
             fit: StackFit.expand,
             children: [
+              // Fondo con gradiente sutil
               ColoredBox(color: surfaceHi),
               if (image != null && image.isNotEmpty)
                 CachedNetworkImage(imageUrl: image, fit: BoxFit.cover, errorWidget: (_, _, _) => _bentoFallback(fallbackIcon ?? icon, tint))
               else
                 _bentoFallback(fallbackIcon ?? icon, tint),
-              // legibility scrim
+              // Overlay con gradiente diagonal
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topRight,
                     end: Alignment.bottomLeft,
-                    colors: [Colors.transparent, (tint ?? Colors.black).withValues(alpha: 0.35), Colors.black.withValues(alpha: 0.86)],
+                    colors: [
+                      Colors.transparent,
+                      (tint ?? Colors.black).withValues(alpha: 0.35),
+                      Colors.black.withValues(alpha: 0.88),
+                    ],
                     stops: const [0.2, 0.55, 1],
                   ),
                 ),
               ),
+              // Efecto scanline horizontal sutil
+              Positioned.fill(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [
+                        Colors.transparent,
+                        baseColor.withValues(alpha: 0.03),
+                        Colors.transparent,
+                      ],
+                      stops: const [0.0, 0.5, 1.0],
+                    ),
+                  ),
+                ),
+              ),
+              // Borde holográfico animado
+              Positioned.fill(
+                child: Container(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: baseColor.withValues(alpha: 0.35),
+                      width: 1.2,
+                    ),
+                    boxShadow: [
+                      BoxShadow(
+                        color: baseColor.withValues(alpha: 0.15),
+                        blurRadius: 20,
+                        spreadRadius: -4,
+                        offset: const Offset(0, 0),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              // Esquinas decorativas HUD
+              _hudCorners(baseColor),
+              // Contenido
               Positioned(
                 left: 16,
                 right: 16,
@@ -314,43 +344,103 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(children: [
-                      Icon(icon, size: 14, color: tint ?? accent),
+                      Icon(icon, size: 13, color: tint ?? accent),
                       const SizedBox(width: 6),
                       Text(eyebrow.toUpperCase(),
-                          style: TextStyle(color: tint ?? accent, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.4)),
+                          style: TextStyle(
+                            color: tint ?? accent,
+                            fontSize: 10,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.8,
+                            shadows: [
+                              Shadow(color: (tint ?? accent).withValues(alpha: 0.6), blurRadius: 8),
+                            ],
+                          )),
                     ]),
                     const SizedBox(height: 6),
                     Text(title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w800, height: 1.1)),
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          height: 1.1,
+                          letterSpacing: -0.3,
+                        )),
                     if (subtitle != null && subtitle.isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.only(top: 2),
-                        child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white70, fontSize: 12.5)),
+                        child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
                       ),
                     if (progress != null) ...[
                       const SizedBox(height: 10),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(3),
-                        child: LinearProgressIndicator(value: progress, minHeight: 4, backgroundColor: Colors.white24, valueColor: AlwaysStoppedAnimation(accent)),
+                        child: LinearProgressIndicator(
+                          value: progress,
+                          minHeight: 3,
+                          backgroundColor: Colors.white24,
+                          valueColor: AlwaysStoppedAnimation(accent),
+                        ),
                       ),
                     ],
                   ],
                 ),
               ),
-              // play affordance
+              // Botón play con glow
               Positioned(
                 top: 12,
                 right: 12,
                 child: Container(
                   padding: const EdgeInsets.all(9),
-                  decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.42), shape: BoxShape.circle, border: Border.all(color: Colors.white24)),
-                  child: Icon(icon == Icons.shuffle_rounded ? Icons.shuffle_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 18),
+                  decoration: BoxDecoration(
+                    color: baseColor.withValues(alpha: 0.2),
+                    shape: BoxShape.circle,
+                    border: Border.all(color: baseColor.withValues(alpha: 0.6)),
+                    boxShadow: [
+                      BoxShadow(color: baseColor.withValues(alpha: 0.4), blurRadius: 12, spreadRadius: -2),
+                    ],
+                  ),
+                  child: Icon(
+                    icon == Icons.shuffle_rounded ? Icons.shuffle_rounded : Icons.play_arrow_rounded,
+                    color: Colors.white,
+                    size: 18,
+                  ),
                 ),
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  // Esquinas decorativas tipo HUD
+  Widget _hudCorners(Color color) {
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          Positioned(top: 6, left: 6, child: _cornerLine(color, true, true)),
+          Positioned(top: 6, right: 6, child: _cornerLine(color, true, false)),
+          Positioned(bottom: 6, left: 6, child: _cornerLine(color, false, true)),
+          Positioned(bottom: 6, right: 6, child: _cornerLine(color, false, false)),
+        ],
+      ),
+    );
+  }
+
+  Widget _cornerLine(Color color, bool top, bool left) {
+    return Container(
+      width: 12.0,
+      height: 12.0,
+      decoration: BoxDecoration(
+        border: Border(
+          top: top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          left: left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          right: !left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          bottom: !top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
         ),
       ),
     );
@@ -361,12 +451,17 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     return DecoratedBox(
       decoration: BoxDecoration(
         gradient: LinearGradient(
-          colors: [Color.alphaBlend(base.withValues(alpha: 0.55), surfaceHi), Color.alphaBlend(base.withValues(alpha: 0.18), surface)],
+          colors: [
+            Color.alphaBlend(base.withValues(alpha: 0.55), surfaceHi),
+            Color.alphaBlend(base.withValues(alpha: 0.18), surface),
+          ],
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
         ),
       ),
-      child: Center(child: Icon(icon, color: Colors.white.withValues(alpha: 0.85), size: 42)),
+      child: Center(
+        child: Icon(icon, color: Colors.white.withValues(alpha: 0.85), size: 42),
+      ),
     );
   }
 
@@ -402,8 +497,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       builder: (_, snap) {
         final chan = (snap.data ?? const <LiveStream>[]).isNotEmpty ? snap.data!.first : null;
         return _bentoTile(
-          // Channel logos are transparent PNGs that look bad stretched — use the
-          // branded red gradient instead and just show the channel name.
           image: null,
           icon: Icons.sensors_rounded,
           fallbackIcon: Icons.live_tv_rounded,
@@ -457,19 +550,17 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
           return Center(
               child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text('${snap.error ?? "Couldn't load."}',
+            child: Text('${snap.error ?? "Couldn\'t load."}',
                 textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFFFF8FA3))),
           ));
         }
         final d = snap.data!;
         final c = widget.client;
-        // Rebuild when the user customises which shelves appear on Home.
         return AnimatedBuilder(
           animation: HomeConfig.instance,
           builder: (context, _) {
             final custom = HomeConfig.instance.isCustom;
 
-            // hero source: first chosen movie shelf, else first movie category
             String? heroCat;
             if (custom) {
               final mv = HomeConfig.instance.shelves.where((s) => s.type == 'movie');
@@ -497,9 +588,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
               }
             }
 
-            // Distinct pools so nothing repeats: newest → hero + New releases,
-            // top-rated → Top 10. Fall back to categories if the catalog fetch
-            // came back empty (e.g. M3U playlists). Shared by phone + desktop.
             final newest = d.newest;
             final topRated = d.topRated;
             final heroFuture = newest.isNotEmpty
@@ -513,8 +601,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                     ? c.vodStreams(d.vodCats.first.id).then((l) => l.where((m) => m.icon.isNotEmpty).take(10).toList()).catchError((_) => <VodStream>[])
                     : Future.value(const <VodStream>[]));
 
-            // Continue watching is the big bento tile, so the shelf below only
-            // shows "Jump back in" (recent) to avoid duplication.
             final content = <Widget>[
               AnimatedBuilder(animation: Library.instance, builder: (_, __) => _libraryRows(continueRow: false)),
               _bentoRow(c, d, trendFuture),
@@ -549,7 +635,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
               );
             }
 
-            // Phone: same content, hero laid out compactly (poster on top).
             return RefreshIndicator(
               onRefresh: _pullRefresh,
               color: accent,
@@ -569,7 +654,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     );
   }
 
-  /// Top movie categories inferred from favourites + recents (present in catalog).
   List<Category> _tasteCats(List<Category> all) {
     final freq = <String, int>{};
     for (final m in [...Library.instance.favourites, ...Library.instance.recent]) {
@@ -605,7 +689,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     );
   }
 
-  /// "See all" → open that shelf's category as a full browse grid.
   void _openCategory(XtreamClient c, String section, String id, String name) {
     Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => SearchScreen(client: c, initialSection: section, initialCategory: id, initialCategoryName: name),
@@ -655,21 +738,520 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
 class _HomeData {
   final List<Category> vodCats, seriesCats, liveCats;
-  final List<VodStream> newest, topRated; // whole-catalog pools
+  final List<VodStream> newest, topRated;
   _HomeData(this.vodCats, this.seriesCats, this.liveCats, this.newest, this.topRated);
 }
 
-/// Featured hero — a peeking PageView of big rounded backdrop cards.
-class _HeroCarousel extends StatefulWidget {
-  final Future<List<HItem>> future;
-  const _HeroCarousel({required this.future});
+// ── SPOTLIGHT HERO FUTURISTA con aurora animada ────────────────────────────
+class _SpotlightHero extends StatefulWidget {
+  final XtreamClient client;
+  final Future<List<VodStream>> future;
+  final void Function(VodStream) onOpen;
+  const _SpotlightHero({required this.client, required this.future, required this.onOpen});
   @override
-  State<_HeroCarousel> createState() => _HeroCarouselState();
+  State<_SpotlightHero> createState() => _SpotlightHeroState();
 }
 
-class _HeroCarouselState extends State<_HeroCarousel> {
-  final _ctrl = PageController(viewportFraction: 0.84);
-  int _page = 0;
+class _SpotlightHeroState extends State<_SpotlightHero> {
+  List<VodStream> _items = [];
+  int _index = 0;
+  bool _loaded = false;
+  Timer? _timer;
+  final Map<int, TmdbInfo?> _meta = {};
+  final PageController _pageCtrl = PageController();
+
+  @override
+  void initState() {
+    super.initState();
+    widget.future.then((l) {
+      if (!mounted) return;
+      setState(() {
+        _items = l;
+        _loaded = true;
+      });
+      if (l.isNotEmpty) {
+        for (final m in l) {
+          _fetchMeta(m);
+        }
+        _timer = Timer.periodic(const Duration(seconds: 8), (_) => _advance());
+      }
+    }).catchError((_) {
+      if (mounted) setState(() => _loaded = true);
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  void _advance() {
+    if (_items.length < 2) return;
+    _select((_index + 1) % _items.length);
+  }
+
+  void _select(int i) {
+    setState(() => _index = i);
+    _fetchMeta(_items[i]);
+    if (_pageCtrl.hasClients) {
+      _pageCtrl.animateToPage(i, duration: const Duration(milliseconds: 600), curve: Curves.easeInOut);
+    }
+  }
+
+  void _fetchMeta(VodStream m) {
+    if (_meta.containsKey(m.streamId)) return;
+    _meta[m.streamId] = null;
+    Tmdb.movie(m.name).then((t) {
+      if (mounted) setState(() => _meta[m.streamId] = t);
+    });
+  }
+
+  MediaRef _ref(VodStream m) => MediaRef(kind: 'movie', id: m.streamId, name: m.name, image: m.icon, cat: m.categoryId);
+
+  void _play(VodStream m) {
+    final ext = m.containerExtension.isEmpty ? 'mp4' : m.containerExtension;
+    final url = widget.client.streamUrl('movie', m.streamId, ext: ext);
+    PlaybackController.instance.open([
+      PlayerItem(url, m.name, progressKey: 'movie:${m.streamId}', poster: m.icon, ext: ext, favRef: _ref(m)),
+    ], 0);
+  }
+
+  Widget _chip(Widget child) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+        decoration: BoxDecoration(
+          color: surfaceHi.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: accent.withValues(alpha: 0.3)),
+        ),
+        child: child,
+      );
+
+  // Phone hero
+  Widget _narrowHero(VodStream m, String poster, double rating, String year, String genre, String overview) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
+      child: Column(
+        children: [
+          AnimatedSwitcher(
+            duration: const Duration(milliseconds: 450),
+            transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(a), child: c)),
+            child: Container(
+              key: ValueKey('ncard$poster'),
+              width: 152,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(18),
+                boxShadow: [
+                  BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 30, offset: const Offset(0, 12)),
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 34, offset: const Offset(0, 16)),
+                ],
+              ),
+              child: AspectRatio(
+                aspectRatio: 2 / 3,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Stack(fit: StackFit.expand, children: [
+                    ColoredBox(color: surfaceHi),
+                    if (poster.isNotEmpty)
+                      CachedNetworkImage(imageUrl: poster, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => const SizedBox.shrink()),
+                    // Overlay con gradiente neón
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.transparent,
+                            accent.withValues(alpha: 0.1),
+                            Colors.black.withValues(alpha: 0.6),
+                          ],
+                          stops: const [0.0, 0.6, 1.0],
+                        ),
+                      ),
+                    ),
+                    DecoratedBox(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(18),
+                        border: Border.all(color: accent.withValues(alpha: 0.4), width: 1.2),
+                      ),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 16),
+          // Label "FEATURED" con glow
+          Text('FEATURED',
+              style: TextStyle(
+                color: accent,
+                fontSize: 11,
+                fontWeight: FontWeight.w800,
+                letterSpacing: 2.5,
+                shadows: [
+                  Shadow(color: accent.withValues(alpha: 0.6), blurRadius: 10),
+                ],
+              )),
+          const SizedBox(height: 8),
+          Text(_clean(m.name), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: kTitle()),
+          const SizedBox(height: 12),
+          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+            if (rating > 0)
+              _chip(Row(mainAxisSize: MainAxisSize.min, children: [
+                Icon(Icons.star_rounded, color: gold, size: 14),
+                const SizedBox(width: 4),
+                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 12.5)),
+              ])),
+            if (year.isNotEmpty) _chip(Text(year, style: TextStyle(color: textHi, fontWeight: FontWeight.w700, fontSize: 12.5))),
+            if (genre.isNotEmpty) _chip(Text(genre, style: TextStyle(color: muted, fontSize: 12.5))),
+          ]),
+          if (overview.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            Text(overview, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: kBody()),
+          ],
+          const SizedBox(height: 16),
+          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+            PillButton(icon: Icons.play_arrow_rounded, label: 'Play', onTap: () => _play(m)),
+            const SizedBox(width: 10),
+            HoverScale(
+              child: GestureDetector(
+                onTap: () => widget.onOpen(m),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  decoration: BoxDecoration(
+                    color: surfaceHi.withValues(alpha: 0.6),
+                    borderRadius: BorderRadius.circular(30),
+                    border: Border.all(color: accent.withValues(alpha: 0.3)),
+                  ),
+                  child: Icon(Icons.info_outline_rounded, color: textHi, size: 22),
+                ),
+              ),
+            ),
+            const SizedBox(width: 10),
+            AnimatedBuilder(
+              animation: Library.instance,
+              builder: (_, __) {
+                final fav = Library.instance.isFav(_ref(m).key);
+                return GestureDetector(
+                  onTap: () => Library.instance.toggleFav(_ref(m)),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: surfaceHi.withValues(alpha: 0.6),
+                      border: Border.all(color: accent.withValues(alpha: 0.3)),
+                    ),
+                    child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                        color: fav ? accent : textHi, size: 22),
+                  ),
+                );
+              },
+            ),
+          ]),
+          const SizedBox(height: 18),
+          SizedBox(
+            height: 96,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              itemCount: _items.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              itemBuilder: (_, i) {
+                final it = _items[i];
+                final p = _meta[it.streamId]?.poster;
+                final img = (p != null && p.isNotEmpty) ? p : it.icon;
+                return _RailThumb(image: img, selected: i == _index, onTap: () => _select(i));
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loaded && _items.isEmpty) return const SizedBox.shrink();
+    if (_items.isEmpty) {
+      return SizedBox(height: 360, child: Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2)));
+    }
+    final m = _items[_index];
+    final t = _meta[m.streamId];
+    final poster = (t?.poster.isNotEmpty == true) ? t!.poster : m.icon;
+    final rating = (t?.rating ?? 0) > 0 ? t!.rating : m.rating;
+    final year = _year(m.name);
+    final genre = t?.genres ?? '';
+    final overview = t?.overview ?? '';
+
+    if (!isWide(context)) return _narrowHero(m, poster, rating, year, genre, overview);
+
+    final h = (MediaQuery.sizeOf(context).height * 0.62).clamp(540.0, 660.0);
+    return SizedBox(
+      height: h,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // ── AURORA ANIMADA DE FONDO ──────────────────────────────────────
+          _AuroraBackground(accent: accent),
+          // ── GRID LINES HUD ───────────────────────────────────────────────
+          _HudGridLines(color: accent),
+          // ── CONTENIDO ────────────────────────────────────────────────────
+          Positioned(
+            left: 64,
+            right: 40,
+            top: 44,
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  // Poster con efecto holográfico
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 450),
+                    transitionBuilder: (c, a) => FadeTransition(
+                      opacity: a,
+                      child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(a), child: c),
+                    ),
+                    child: Container(
+                      key: ValueKey('card$poster'),
+                      width: 208,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(20),
+                        boxShadow: [
+                          BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 40, offset: const Offset(0, 20)),
+                          BoxShadow(color: Colors.black.withValues(alpha: 0.6), blurRadius: 50, offset: const Offset(0, 24)),
+                        ],
+                      ),
+                      child: AspectRatio(
+                        aspectRatio: 2 / 3,
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(20),
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              ColoredBox(color: surfaceHi),
+                              if (poster.isNotEmpty)
+                                CachedNetworkImage(imageUrl: poster, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => const SizedBox.shrink()),
+                              // Overlay holográfico
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      Colors.transparent,
+                                      accent.withValues(alpha: 0.08),
+                                      Colors.transparent,
+                                    ],
+                                    stops: const [0.0, 0.5, 1.0],
+                                  ),
+                                ),
+                              ),
+                              // Borde brillante
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(20),
+                                  border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.5),
+                                ),
+                              ),
+                              // Esquinas HUD
+                              _hudCorners(accent),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 44),
+                  // Columna de texto
+                  Flexible(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 580),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          // Label FEATURED con glow
+                          Row(children: [
+                            Container(
+                              width: 8,
+                              height: 8,
+                              decoration: BoxDecoration(
+                                color: accent,
+                                shape: BoxShape.circle,
+                                boxShadow: [
+                                  BoxShadow(color: accent.withValues(alpha: 0.8), blurRadius: 8),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Text('FEATURED',
+                                style: TextStyle(
+                                  color: accent,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 3,
+                                  shadows: [
+                                    Shadow(color: accent.withValues(alpha: 0.6), blurRadius: 12),
+                                  ],
+                                )),
+                          ]),
+                          const SizedBox(height: 12),
+                          // Título con efecto neón
+                          Text(_clean(m.name),
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 56,
+                                fontWeight: FontWeight.w300,
+                                letterSpacing: -1.0,
+                                height: 1.05,
+                                color: textHi,
+                                shadows: [
+                                  Shadow(color: accent.withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 0)),
+                                ],
+                              ))
+                              .animate(key: ValueKey('t${m.streamId}'))
+                              .fadeIn(duration: 400.ms)
+                              .slideY(begin: 0.12, end: 0),
+                          const SizedBox(height: 16),
+                          Wrap(spacing: 10, runSpacing: 8, children: [
+                            if (rating > 0)
+                              _chip(Row(mainAxisSize: MainAxisSize.min, children: [
+                                Icon(Icons.star_rounded, color: gold, size: 15),
+                                const SizedBox(width: 4),
+                                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 13)),
+                              ])),
+                            if (year.isNotEmpty) _chip(Text(year, style: TextStyle(color: textHi, fontWeight: FontWeight.w700, fontSize: 13))),
+                            if (genre.isNotEmpty) _chip(Text(genre, style: TextStyle(color: muted, fontSize: 13))),
+                          ]),
+                          if (overview.isNotEmpty) ...[
+                            const SizedBox(height: 16),
+                            Text(overview, maxLines: 2, overflow: TextOverflow.ellipsis, style: kBody()),
+                          ],
+                          const SizedBox(height: 26),
+                          Row(children: [
+                            PillButton(icon: Icons.play_arrow_rounded, label: 'Play', onTap: () => _play(m)),
+                            const SizedBox(width: 12),
+                            HoverScale(
+                              child: GestureDetector(
+                                onTap: () => widget.onOpen(m),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                                  decoration: BoxDecoration(
+                                    color: surfaceHi.withValues(alpha: 0.6),
+                                    borderRadius: BorderRadius.circular(30),
+                                    border: Border.all(color: accent.withValues(alpha: 0.3)),
+                                  ),
+                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                                    Icon(Icons.info_outline_rounded, color: textHi, size: 20),
+                                    const SizedBox(width: 8),
+                                    Text('Details', style: TextStyle(color: textHi, fontWeight: FontWeight.w800, fontSize: 15)),
+                                  ]),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            AnimatedBuilder(
+                              animation: Library.instance,
+                              builder: (_, __) {
+                                final fav = Library.instance.isFav(_ref(m).key);
+                                return HoverScale(
+                                  child: GestureDetector(
+                                    onTap: () => Library.instance.toggleFav(_ref(m)),
+                                    child: Container(
+                                      padding: const EdgeInsets.all(14),
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: surfaceHi.withValues(alpha: 0.6),
+                                        border: Border.all(color: accent.withValues(alpha: 0.3)),
+                                      ),
+                                      child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                                          color: fav ? accent : textHi, size: 22),
+                                    ),
+                                  ),
+                                );
+                              },
+                            ),
+                          ]),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Rail inferior
+          Positioned(
+            left: 64,
+            right: 24,
+            bottom: 28,
+            height: 116,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              clipBehavior: Clip.none,
+              itemCount: _items.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 16),
+              itemBuilder: (_, i) {
+                final it = _items[i];
+                final p = _meta[it.streamId]?.poster;
+                final img = (p != null && p.isNotEmpty) ? p : it.icon;
+                return _RailThumb(image: img, selected: i == _index, onTap: () => _select(i));
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}  // Esquinas decorativas tipo HUD
+  Widget _hudCorners(Color color) {
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          Positioned(top: 6, left: 6, child: _cornerLine(color, true, true)),
+          Positioned(top: 6, right: 6, child: _cornerLine(color, true, false)),
+          Positioned(bottom: 6, left: 6, child: _cornerLine(color, false, true)),
+          Positioned(bottom: 6, right: 6, child: _cornerLine(color, false, false)),
+        ],
+      ),
+    );
+  }
+
+  Widget _cornerLine(Color color, bool top, bool left) {
+    return Container(
+      width: 12.0,
+      height: 12.0,
+      decoration: BoxDecoration(
+        border: Border(
+          top: top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          left: left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          right: !left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          bottom: !top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+        ),
+      ),
+    );
+  }
+
+// ── AURORA ANIMADA DE FONDO ────────────────────────────────────────────────
+class _AuroraBackground extends StatefulWidget {
+  final Color accent;
+  const _AuroraBackground({required this.accent});
+  @override
+  State<_AuroraBackground> createState() => _AuroraBackgroundState();
+}
+
+class _AuroraBackgroundState extends State<_AuroraBackground> with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(vsync: this, duration: const Duration(seconds: 12))..repeat();
+  }
 
   @override
   void dispose() {
@@ -679,135 +1261,183 @@ class _HeroCarouselState extends State<_HeroCarousel> {
 
   @override
   Widget build(BuildContext context) {
-    return FutureBuilder<List<HItem>>(
-      future: widget.future,
-      builder: (context, snap) {
-        final items = snap.data ?? [];
-        if (items.isEmpty) {
-          return Container(
-            height: 210,
-            margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-            decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(24)),
-            child: snap.connectionState != ConnectionState.done
-                ? Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2))
-                : null,
-          );
-        }
-        return Column(
-          children: [
-            SizedBox(
-              height: 440,
-              child: PageView.builder(
-                controller: _ctrl,
-                onPageChanged: (p) => setState(() => _page = p),
-                itemCount: items.length,
-                itemBuilder: (_, i) => Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 6),
-                  child: _HeroCard(item: items[i]),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                for (var i = 0; i < items.length; i++)
-                  AnimatedContainer(
-                    duration: const Duration(milliseconds: 250),
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: i == _page ? 18 : 6,
-                    height: 6,
-                    decoration: BoxDecoration(
-                      color: i == _page ? accent : subtle.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(3),
+    return AnimatedBuilder(
+      animation: _ctrl,
+      builder: (context, _) {
+        final t = _ctrl.value;
+        return Positioned.fill(
+          child: Stack(
+            children: [
+              // Blob 1 - accent principal
+              Positioned(
+                left: -100 + 200 * math.sin(t * 2 * math.pi),
+                top: -100 + 150 * math.cos(t * 2 * math.pi * 0.7),
+                child: Container(
+                  width: 500,
+                  height: 500,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        widget.accent.withValues(alpha: 0.15),
+                        widget.accent.withValues(alpha: 0.05),
+                        Colors.transparent,
+                      ],
                     ),
                   ),
-              ],
-            ),
-            const SizedBox(height: 6),
-          ],
+                ),
+              ),
+              // Blob 2 - complementario
+              Positioned(
+                right: -150 + 180 * math.cos(t * 2 * math.pi * 1.3),
+                bottom: -150 + 120 * math.sin(t * 2 * math.pi * 0.9),
+                child: Container(
+                  width: 450,
+                  height: 450,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        widget.accent.withValues(alpha: 0.1),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              // Blob 3 - centro
+              Positioned(
+                left: 200 + 100 * math.sin(t * 2 * math.pi * 0.5),
+                top: 100 + 80 * math.cos(t * 2 * math.pi * 0.6),
+                child: Container(
+                  width: 350,
+                  height: 350,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: [
+                        widget.accent.withValues(alpha: 0.08),
+                        Colors.transparent,
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
         );
       },
     );
   }
 }
 
-class _HeroCard extends StatelessWidget {
-  final HItem item;
-  const _HeroCard({required this.item});
+// ── GRID LINES HUD ─────────────────────────────────────────────────────────
+class _HudGridLines extends StatelessWidget {
+  final Color color;
+  const _HudGridLines({required this.color});
+
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: item.onTap,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            ColoredBox(color: surfaceHi),
-            if (item.image.isNotEmpty) CachedNetworkImage(imageUrl: item.image, fit: BoxFit.cover),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.bottomCenter,
-                  end: Alignment.topCenter,
-                  colors: [Color(0xF0000000), Colors.transparent],
-                  stops: [0.05, 0.75],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 18,
-              right: 18,
-              bottom: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(item.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 25, fontWeight: FontWeight.w800, height: 1.1)),
-                  const SizedBox(height: 12),
-                  Row(children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-                      decoration: BoxDecoration(
-                        color: accent,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.play_arrow_rounded, color: Colors.white, size: 20),
-                        SizedBox(width: 4),
-                        Text('Play', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800)),
-                      ]),
-                    ),
-                    const SizedBox(width: 10),
-                    if (item.rating > 0)
-                      Glass(
-                        radius: 12,
-                        blur: 8,
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                        child: Row(mainAxisSize: MainAxisSize.min, children: [
-                          Icon(Icons.star_rounded, color: gold, size: 15),
-                          const SizedBox(width: 3),
-                          Text(item.rating.toStringAsFixed(1),
-                              style: TextStyle(color: gold, fontWeight: FontWeight.w700, fontSize: 13)),
-                        ]),
-                      ),
-                  ]),
-                ],
-              ),
-            ),
-          ],
-        ),
+    return Positioned.fill(
+      child: CustomPaint(
+        painter: _GridPainter(color: color.withValues(alpha: 0.04)),
       ),
-    ).animate().fadeIn(duration: 400.ms);
+    );
   }
 }
 
-/// Horizontal shelf: header + a row of poster cards.
-/// A wide continue-watching card: thumbnail + progress bar + resume overlay.
+class _GridPainter extends CustomPainter {
+  final Color color;
+  _GridPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    // Líneas horizontales cada 60px
+    for (double y = 0; y < size.height; y += 60) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+    // Líneas verticales cada 80px
+    for (double x = 0; x < size.width; x += 80) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+// ── RAIL THUMB FUTURISTA ───────────────────────────────────────────────────
+class _RailThumb extends StatelessWidget {
+  final String image;
+  final bool selected;
+  final VoidCallback onTap;
+  const _RailThumb({required this.image, required this.selected, required this.onTap});
+
+  @override
+  Widget build(BuildContext context) {
+    return FocusableTap(
+      onTap: onTap,
+      builder: (context, active) {
+        return AnimatedScale(
+          scale: selected ? 1.06 : (active ? 1.03 : 1.0),
+          duration: const Duration(milliseconds: 200),
+          curve: Curves.easeOut,
+          alignment: Alignment.bottomCenter,
+          child: AnimatedOpacity(
+            opacity: selected ? 1 : (active ? 0.92 : 0.5),
+            duration: const Duration(milliseconds: 200),
+            child: AspectRatio(
+              aspectRatio: 2 / 3,
+              child: Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: selected ? accent : Colors.white.withValues(alpha: 0.22),
+                    width: selected ? 2 : 1,
+                  ),
+                  boxShadow: selected
+                      ? [
+                          BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 24, spreadRadius: -2, offset: const Offset(0, 8)),
+                        ]
+                      : [
+                          BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 5)),
+                        ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    if (image.isNotEmpty)
+                      CachedNetworkImage(imageUrl: image, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => ColoredBox(color: surfaceHi))
+                    else
+                      ColoredBox(color: surfaceHi),
+                    // Overlay con gradiente sutil
+                    if (selected)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              Colors.transparent,
+                              accent.withValues(alpha: 0.1),
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
+// ── CONTINUE CARD ──────────────────────────────────────────────────────────
 class _ContinueCard extends StatelessWidget {
   final Progress progress;
   final VoidCallback onTap;
@@ -823,8 +1453,6 @@ class _ContinueCard extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // AspectRatio is the PARENT and the Stack fills it, so the play
-            // button, gradient and progress bar all align to the 16:9 thumbnail.
             ClipRRect(
               borderRadius: BorderRadius.circular(14),
               child: AspectRatio(
@@ -833,11 +1461,7 @@ class _ContinueCard extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     progress.poster.isNotEmpty
-                        ? CachedNetworkImage(
-                            imageUrl: progress.poster,
-                            fit: BoxFit.cover,
-                            errorWidget: (_, _, _) => ColoredBox(color: surfaceHi),
-                          )
+                        ? CachedNetworkImage(imageUrl: progress.poster, fit: BoxFit.cover, errorWidget: (_, _, _) => ColoredBox(color: surfaceHi))
                         : ColoredBox(color: surfaceHi),
                     const DecoratedBox(
                       decoration: BoxDecoration(
@@ -890,6 +1514,7 @@ class _ContinueCard extends StatelessWidget {
   }
 }
 
+// ── SHELF FUTURISTA ────────────────────────────────────────────────────────
 class _Shelf extends StatelessWidget {
   final String title;
   final Future<List<HItem>> future;
@@ -910,7 +1535,47 @@ class _Shelf extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SectionHeader(title: title, onSeeAll: onMore),
+              // Header futurista con línea decorativa
+              Row(
+                children: [
+                  Container(
+                    width: 3,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(2),
+                      boxShadow: [
+                        BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 6),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text(title.toUpperCase(),
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.6,
+                        color: muted,
+                        shadows: [
+                          Shadow(color: accent.withValues(alpha: 0.2), blurRadius: 4),
+                        ],
+                      )),
+                  const Spacer(),
+                  if (onMore != null)
+                    GestureDetector(
+                      onTap: onMore,
+                      child: Row(
+                        children: [
+                          Text('SEE ALL',
+                              style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
+                          const SizedBox(width: 4),
+                          Icon(Icons.arrow_forward_rounded, color: accent, size: 14),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 12),
               SizedBox(
                 height: h,
                 child: items.isEmpty
@@ -937,428 +1602,13 @@ class _Shelf extends StatelessWidget {
               ),
             ],
           ),
-        );
+        ).animate().fadeIn(duration: 400.ms, delay: 100.ms).slideY(begin: 0.1, end: 0);
       },
     );
   }
 }
 
-/// Immersive desktop hero: full-bleed backdrop, big title, actions, and a
-/// poster rail along the bottom that swaps the spotlight (auto-advances).
-class _SpotlightHero extends StatefulWidget {
-  final XtreamClient client;
-  final Future<List<VodStream>> future;
-  final void Function(VodStream) onOpen;
-  const _SpotlightHero({required this.client, required this.future, required this.onOpen});
-  @override
-  State<_SpotlightHero> createState() => _SpotlightHeroState();
-}
-
-class _SpotlightHeroState extends State<_SpotlightHero> {
-  List<VodStream> _items = [];
-  int _index = 0;
-  bool _loaded = false;
-  Timer? _timer;
-  final Map<int, TmdbInfo?> _meta = {};
-
-  @override
-  void initState() {
-    super.initState();
-    widget.future.then((l) {
-      if (!mounted) return;
-      setState(() {
-        _items = l;
-        _loaded = true;
-      });
-      if (l.isNotEmpty) {
-        // Prefetch TMDB for EVERY featured item so backdrops + rail posters are
-        // sharp and the spotlight swaps instantly (no per-select fetch delay).
-        for (final m in l) {
-          _fetchMeta(m);
-        }
-        _timer = Timer.periodic(const Duration(seconds: 8), (_) => _advance());
-      }
-    }).catchError((_) {
-      if (mounted) setState(() => _loaded = true);
-    });
-  }
-
-  @override
-  void dispose() {
-    _timer?.cancel();
-    super.dispose();
-  }
-
-  void _advance() {
-    if (_items.length < 2) return;
-    _select((_index + 1) % _items.length);
-  }
-
-  void _select(int i) {
-    setState(() => _index = i);
-    _fetchMeta(_items[i]);
-  }
-
-  void _fetchMeta(VodStream m) {
-    if (_meta.containsKey(m.streamId)) return;
-    _meta[m.streamId] = null;
-    Tmdb.movie(m.name).then((t) {
-      if (mounted) setState(() => _meta[m.streamId] = t);
-    });
-  }
-
-  MediaRef _ref(VodStream m) => MediaRef(kind: 'movie', id: m.streamId, name: m.name, image: m.icon, cat: m.categoryId);
-
-  void _play(VodStream m) {
-    final ext = m.containerExtension.isEmpty ? 'mp4' : m.containerExtension;
-    final url = widget.client.streamUrl('movie', m.streamId, ext: ext);
-    PlaybackController.instance.open([
-      PlayerItem(url, m.name, progressKey: 'movie:${m.streamId}', poster: m.icon, ext: ext, favRef: _ref(m)),
-    ], 0);
-  }
-
-  Widget _chip(Widget child) => Container(
-        padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-        decoration: BoxDecoration(
-          color: surfaceHi,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(color: line),
-        ),
-        child: child,
-      );
-
-  // Phone hero: poster on top, centred title / meta / actions, rail below.
-  Widget _narrowHero(VodStream m, String poster, double rating, String year, String genre, String overview) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
-      child: Column(
-        children: [
-          AnimatedSwitcher(
-            duration: const Duration(milliseconds: 450),
-            transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(a), child: c)),
-            child: Container(
-              key: ValueKey('ncard$poster'),
-              width: 152,
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
-                boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 34, offset: const Offset(0, 16))],
-              ),
-              child: AspectRatio(
-                aspectRatio: 2 / 3,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: Stack(fit: StackFit.expand, children: [
-                    ColoredBox(color: surfaceHi),
-                    if (poster.isNotEmpty)
-                      CachedNetworkImage(imageUrl: poster, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => const SizedBox.shrink()),
-                    DecoratedBox(decoration: BoxDecoration(borderRadius: BorderRadius.circular(18), border: Border.all(color: Colors.white.withValues(alpha: 0.12)))),
-                  ]),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text('FEATURED', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 2.5)),
-          const SizedBox(height: 8),
-          Text(_clean(m.name), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: kTitle()),
-          const SizedBox(height: 12),
-          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
-            if (rating > 0)
-              _chip(Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.star_rounded, color: gold, size: 14),
-                const SizedBox(width: 4),
-                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 12.5)),
-              ])),
-            if (year.isNotEmpty) _chip(Text(year, style: TextStyle(color: textHi, fontWeight: FontWeight.w700, fontSize: 12.5))),
-            if (genre.isNotEmpty) _chip(Text(genre, style: TextStyle(color: muted, fontSize: 12.5))),
-          ]),
-          if (overview.isNotEmpty) ...[
-            const SizedBox(height: 12),
-            Text(overview, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: kBody()),
-          ],
-          const SizedBox(height: 16),
-          Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-            PillButton(icon: Icons.play_arrow_rounded, label: 'Play', onTap: () => _play(m)),
-            const SizedBox(width: 10),
-            HoverScale(
-              child: GestureDetector(
-                onTap: () => widget.onOpen(m),
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
-                  decoration: BoxDecoration(color: surfaceHi, borderRadius: BorderRadius.circular(30), border: Border.all(color: line)),
-                  child: Icon(Icons.info_outline_rounded, color: textHi, size: 22),
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            AnimatedBuilder(
-              animation: Library.instance,
-              builder: (_, __) {
-                final fav = Library.instance.isFav(_ref(m).key);
-                return GestureDetector(
-                  onTap: () => Library.instance.toggleFav(_ref(m)),
-                  child: Container(
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(shape: BoxShape.circle, color: surfaceHi, border: Border.all(color: line)),
-                    child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? accent : textHi, size: 22),
-                  ),
-                );
-              },
-            ),
-          ]),
-          const SizedBox(height: 18),
-          SizedBox(
-            height: 96,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              itemCount: _items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
-              itemBuilder: (_, i) {
-                final it = _items[i];
-                final p = _meta[it.streamId]?.poster;
-                final img = (p != null && p.isNotEmpty) ? p : it.icon;
-                return _RailThumb(image: img, selected: i == _index, onTap: () => _select(i));
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    // Loaded but nothing to feature → collapse so the shelves show at the top.
-    if (_loaded && _items.isEmpty) return const SizedBox.shrink();
-    // Still loading → a bounded placeholder (never an infinite full-screen spin).
-    if (_items.isEmpty) {
-      return SizedBox(height: 360, child: Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2)));
-    }
-    final m = _items[_index];
-    final t = _meta[m.streamId];
-    // Poster-driven: use the reliable portrait poster for BOTH the sharp hero
-    // card and the blurred background — so a wrong/ugly TMDB backdrop can never
-    // wreck the hero. The blur turns any image into a tasteful colour wash.
-    final poster = (t?.poster.isNotEmpty == true) ? t!.poster : m.icon;
-    final rating = (t?.rating ?? 0) > 0 ? t!.rating : m.rating;
-    final year = _year(m.name);
-    final genre = t?.genres ?? '';
-    final overview = t?.overview ?? '';
-
-    if (!isWide(context)) return _narrowHero(m, poster, rating, year, genre, overview);
-
-    // Size the hero to its content so there's no big empty blurred void below.
-    final h = (MediaQuery.sizeOf(context).height * 0.62).clamp(540.0, 660.0);
-    return SizedBox(
-      height: h,
-      child: Stack(
-        fit: StackFit.expand,
-        children: [
-          // No custom background — the hero sits on the same page canvas as
-          // every other screen (the shell's Aurora), for a consistent look.
-          // content — sharp poster card + text, top-aligned
-          Positioned(
-            left: 64,
-            right: 40,
-            top: 44,
-            child: Align(
-              alignment: Alignment.topLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  // sharp poster card
-                  AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 450),
-                    transitionBuilder: (c, a) => FadeTransition(
-                      opacity: a,
-                      child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(a), child: c),
-                    ),
-                    child: Container(
-                      key: ValueKey('card$poster'),
-                      width: 208,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
-                        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.6), blurRadius: 50, offset: const Offset(0, 24))],
-                      ),
-                      child: AspectRatio(
-                        aspectRatio: 2 / 3,
-                        child: ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
-                          child: Stack(
-                            fit: StackFit.expand,
-                            children: [
-                              ColoredBox(color: surfaceHi),
-                              if (poster.isNotEmpty)
-                                CachedNetworkImage(imageUrl: poster, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => const SizedBox.shrink()),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(color: Colors.white.withValues(alpha: 0.14)),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 44),
-                  // text column
-                  Flexible(
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 580),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('FEATURED',
-                              style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w800, letterSpacing: 3)),
-                          const SizedBox(height: 12),
-                          Text(_clean(m.name), maxLines: 2, overflow: TextOverflow.ellipsis, style: kHero())
-                              .animate(key: ValueKey('t${m.streamId}'))
-                              .fadeIn(duration: 400.ms)
-                              .slideY(begin: 0.12, end: 0),
-                          const SizedBox(height: 16),
-                          Wrap(spacing: 10, runSpacing: 8, children: [
-                            if (rating > 0)
-                              _chip(Row(mainAxisSize: MainAxisSize.min, children: [
-                                Icon(Icons.star_rounded, color: gold, size: 15),
-                                const SizedBox(width: 4),
-                                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 13)),
-                              ])),
-                            if (year.isNotEmpty) _chip(Text(year, style: TextStyle(color: textHi, fontWeight: FontWeight.w700, fontSize: 13))),
-                            if (genre.isNotEmpty) _chip(Text(genre, style: TextStyle(color: muted, fontSize: 13))),
-                          ]),
-                          if (overview.isNotEmpty) ...[
-                            const SizedBox(height: 16),
-                            Text(overview, maxLines: 2, overflow: TextOverflow.ellipsis, style: kBody()),
-                          ],
-                          const SizedBox(height: 26),
-                          Row(children: [
-                            PillButton(icon: Icons.play_arrow_rounded, label: 'Play', onTap: () => _play(m)),
-                            const SizedBox(width: 12),
-                            HoverScale(
-                              child: GestureDetector(
-                                onTap: () => widget.onOpen(m),
-                                child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
-                                  decoration: BoxDecoration(
-                                    color: surfaceHi,
-                                    borderRadius: BorderRadius.circular(30),
-                                    border: Border.all(color: line),
-                                  ),
-                                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                    Icon(Icons.info_outline_rounded, color: textHi, size: 20),
-                                    const SizedBox(width: 8),
-                                    Text('Details', style: TextStyle(color: textHi, fontWeight: FontWeight.w800, fontSize: 15)),
-                                  ]),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            AnimatedBuilder(
-                              animation: Library.instance,
-                              builder: (_, __) {
-                                final fav = Library.instance.isFav(_ref(m).key);
-                                return HoverScale(
-                                  child: GestureDetector(
-                                    onTap: () => Library.instance.toggleFav(_ref(m)),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(14),
-                                      decoration: BoxDecoration(
-                                        shape: BoxShape.circle,
-                                        color: surfaceHi,
-                                        border: Border.all(color: line),
-                                      ),
-                                      child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? accent : textHi, size: 22),
-                                    ),
-                                  ),
-                                );
-                              },
-                            ),
-                          ]),
-                        ],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          // 3) featured rail — dot-thumbnail selector
-          Positioned(
-            left: 64,
-            right: 24,
-            bottom: 28,
-            height: 116,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              clipBehavior: Clip.none,
-              itemCount: _items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 16),
-              itemBuilder: (_, i) {
-                final it = _items[i];
-                final p = _meta[it.streamId]?.poster;
-                final img = (p != null && p.isNotEmpty) ? p : it.icon;
-                return _RailThumb(image: img, selected: i == _index, onTap: () => _select(i));
-              },
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// A single poster in the hero's "Featured" rail — sharp TMDB poster, dimmed
-/// when inactive, accent-ringed + glowing + scaled-up when active or hovered.
-class _RailThumb extends StatelessWidget {
-  final String image;
-  final bool selected;
-  final VoidCallback onTap;
-  const _RailThumb({required this.image, required this.selected, required this.onTap});
-
-  @override
-  Widget build(BuildContext context) {
-    return FocusableTap(
-      onTap: onTap,
-      builder: (context, active) {
-        return AnimatedScale(
-          scale: selected ? 1.06 : (active ? 1.03 : 1.0),
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          alignment: Alignment.bottomCenter,
-          child: AnimatedOpacity(
-            opacity: selected ? 1 : (active ? 0.92 : 0.5),
-            duration: const Duration(milliseconds: 200),
-            child: AspectRatio(
-              aspectRatio: 2 / 3,
-              child: Container(
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: selected ? accent : Colors.white.withValues(alpha: 0.22), width: selected ? 3 : 1),
-                  boxShadow: selected
-                      ? [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 24, spreadRadius: -2, offset: const Offset(0, 8))]
-                      : [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 5))],
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: image.isNotEmpty
-                    ? CachedNetworkImage(imageUrl: image, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => ColoredBox(color: surfaceHi))
-                    : ColoredBox(color: surfaceHi),
-              ),
-            ),
-          ),
-        );
-      },
-    );
-  }
-}
-
-/// Uniform "Jump back in" card — one 2:3 tile for movies AND channels. Channel
-/// logos are contained on a dark tile (not stretched); every card carries a
-/// bottom scrim so the title stays readable in either theme.
+// ── RECENT CARD FUTURISTA ──────────────────────────────────────────────────
 class _RecentCard extends StatelessWidget {
   final MediaRef item;
   final int index;
@@ -1405,7 +1655,13 @@ class _RecentCard extends StatelessWidget {
                     left: 8,
                     child: Container(
                       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-                      decoration: BoxDecoration(color: const Color(0xFFFF3B41), borderRadius: BorderRadius.circular(6)),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFFF3B41),
+                        borderRadius: BorderRadius.circular(6),
+                        boxShadow: [
+                          BoxShadow(color: const Color(0xFFFF3B41).withValues(alpha: 0.5), blurRadius: 8),
+                        ],
+                      ),
                       child: const Row(mainAxisSize: MainAxisSize.min, children: [
                         Icon(Icons.circle, color: Colors.white, size: 6),
                         SizedBox(width: 4),
@@ -1430,7 +1686,13 @@ class _RecentCard extends StatelessWidget {
                     child: Center(
                       child: Container(
                         padding: const EdgeInsets.all(11),
-                        decoration: BoxDecoration(color: accent, shape: BoxShape.circle, boxShadow: glow(accent)),
+                        decoration: BoxDecoration(
+                          color: accent,
+                          shape: BoxShape.circle,
+                          boxShadow: [
+                            BoxShadow(color: accent.withValues(alpha: 0.6), blurRadius: 16),
+                          ],
+                        ),
                         child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 26),
                       ),
                     ),
@@ -1439,7 +1701,7 @@ class _RecentCard extends StatelessWidget {
                 DecoratedBox(
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
+                    border: Border.all(color: accent.withValues(alpha: 0.2), width: 1),
                   ),
                 ),
               ],
@@ -1454,7 +1716,7 @@ class _RecentCard extends StatelessWidget {
   }
 }
 
-/// "Top 10" shelf — big hollow rank numerals with the poster overlapping.
+// ── TOP 10 SHELF FUTURISTA ─────────────────────────────────────────────────
 class _TopTenShelf extends StatelessWidget {
   final Future<List<VodStream>> future;
   final void Function(VodStream) onTap;
@@ -1471,7 +1733,34 @@ class _TopTenShelf extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const SectionHeader(title: 'Top 10 this week'),
+              // Header futurista
+              Row(
+                children: [
+                  Container(
+                    width: 3,
+                    height: 20,
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(2),
+                      boxShadow: [
+                        BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 6),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Text('TOP 10 THIS WEEK',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 1.6,
+                        color: muted,
+                        shadows: [
+                          Shadow(color: accent.withValues(alpha: 0.2), blurRadius: 4),
+                        ],
+                      )),
+                ],
+              ),
+              const SizedBox(height: 12),
               SizedBox(
                 height: 196,
                 child: items.isEmpty
@@ -1486,7 +1775,7 @@ class _TopTenShelf extends StatelessWidget {
               ),
             ],
           ),
-        );
+        ).animate().fadeIn(duration: 400.ms, delay: 150.ms).slideY(begin: 0.1, end: 0);
       },
     );
   }
@@ -1516,7 +1805,6 @@ class _TopTenCard extends StatelessWidget {
           child: Stack(
             clipBehavior: Clip.none,
             children: [
-              // hollow rank numeral, bottom-left, behind the poster
               Positioned(
                 left: -6,
                 bottom: 2,
@@ -1533,7 +1821,6 @@ class _TopTenCard extends StatelessWidget {
                   ],
                 ),
               ),
-              // poster pinned right
               Positioned(
                 right: 0,
                 top: 8,
@@ -1551,7 +1838,7 @@ class _TopTenCard extends StatelessWidget {
                         DecoratedBox(
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+                            border: Border.all(color: accent.withValues(alpha: 0.3), width: 1),
                           ),
                         ),
                       ],

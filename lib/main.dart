@@ -9,6 +9,7 @@ import 'epg_cache.dart';
 import 'home_config.dart';
 import 'models.dart';
 import 'playback.dart';
+import 'recorder.dart';
 import 'session.dart';
 import 'stats.dart';
 import 'store.dart';
@@ -22,6 +23,7 @@ import 'screens/shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  debugShowCheckedModeBanner = false;
   // Desktop: enable window control (used for real fullscreen in the player).
   if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     await windowManager.ensureInitialized();
@@ -48,13 +50,10 @@ class DiabloBoxApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      // Rebuild on theme-mode AND accent-colour changes.
       animation: ThemeController.instance.listenable,
       builder: (context, _) {
         final mode = ThemeController.instance.mode.value;
         final accent = ThemeController.instance.accent.value;
-        // Resolve & publish the active palette for this build (used by the
-        // theme-aware colour getters across the app).
         final platform = MediaQuery.maybePlatformBrightnessOf(context) ?? Brightness.dark;
         resolvePalette(mode, platform);
         return MaterialApp(
@@ -64,14 +63,7 @@ class DiabloBoxApp extends StatelessWidget {
           theme: buildTheme(lightPaletteFor(accent)),
           darkTheme: buildTheme(darkPaletteFor(accent)),
           themeMode: mode,
-          // Flip instantly (no lerp) — our global palette getters switch at once,
-          // and a non-const home forces the whole subtree to re-read them.
           themeAnimationDuration: Duration.zero,
-          // The player floats above every screen (full-screen or docked mini).
-          // A bare Overlay (+ Material) gives the controls an Overlay (seek
-          // slider) and a text style, while passing clicks through wherever the
-          // player isn't painting — so the app stays interactive (e.g. while the
-          // mini is docked).
           builder: (context, child) => Stack(
             children: [
               child ?? const SizedBox.shrink(),
@@ -94,7 +86,6 @@ class DiabloBoxApp extends StatelessWidget {
   }
 }
 
-/// Decides login vs main shell based on stored credentials.
 class _Gate extends StatefulWidget {
   const _Gate();
   @override
@@ -113,15 +104,15 @@ class _GateState extends State<_Gate> {
     WatchStats.instance.load();
     ThemeController.instance.load();
     Downloads.instance.load();
+    Recorder.instance.load();
     Store.active().then((c) => setState(() {
           _creds = c;
           _loading = false;
         }));
   }
 
-  XtreamClient? _client; // cached so theme rebuilds don't recreate it
+  XtreamClient? _client;
 
-  /// Make these credentials active: rebuild the client and drop cached catalogs.
   void _activate(XtreamCredentials c) => setState(() {
         _creds = c;
         _client = null;
@@ -147,9 +138,6 @@ class _GateState extends State<_Gate> {
 
   @override
   Widget build(BuildContext context) {
-    // Set the active palette and build the screens in ONE builder, below the
-    // Navigator route — so a theme change rebuilds this subtree and the new
-    // palette is published immediately before the screens read it.
     return ValueListenableBuilder<ThemeMode>(
       valueListenable: ThemeController.instance.mode,
       builder: (context, mode, _) {
@@ -159,9 +147,7 @@ class _GateState extends State<_Gate> {
         }
         if (_creds == null) return LoginScreen(onLogin: _onLogin);
         _client ??= XtreamClient(_creds!);
-        activeClient = _client; // expose to the app-level player (split picker)
-        // Key by the active profile so switching fully remounts all tabs with
-        // the new client (fresh catalogs), not stale data from the old account.
+        activeClient = _client;
         return HomeShell(
           key: ValueKey('${_creds!.baseUrl}|${_creds!.username}'),
           client: _client!,

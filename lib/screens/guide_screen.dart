@@ -1,18 +1,17 @@
+import 'dart:async';
+
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import '../catalog_cache.dart';
 import '../epg_cache.dart';
 import '../library.dart';
 import '../models.dart';
+import '../recorder.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../xtream.dart';
 import '../playback.dart';
-import 'category_sheet.dart';
 
-/// The "Live" tab — a TV guide: channel rows with now/next + progress, a category
-/// filter, tap-to-play (with channel zapping), and a full-day schedule sheet that
-/// offers catch-up for archived programmes.
 class GuideScreen extends StatefulWidget {
   final XtreamClient client;
   const GuideScreen({super.key, required this.client});
@@ -21,10 +20,32 @@ class GuideScreen extends StatefulWidget {
 }
 
 class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClientMixin {
+  static const double _rowH = 64;
+  static const double _headH = 40;
+  static const double _sideW = 232;
+  static const double _chanW = 200;
+  static const double _pxMin = 2.2;
+
   List<Category> _cats = [];
   String? _cat;
   Future<List<LiveStream>> _channels = Future.value(<LiveStream>[]);
   bool _ready = false;
+
+  String _catQuery = '';
+  String _chanQuery = '';
+  int _hours = 8;
+  LiveStream? _selected;
+  bool _scrolledOnce = false;
+
+  final ScrollController _hCtrl = ScrollController();
+  final ScrollController _vLeft = ScrollController();
+  final ScrollController _vRight = ScrollController();
+  bool _syncing = false;
+  Timer? _tick;
+  Timer? _recPulse;
+
+  final Map<dynamic, Future<List<EpgEntry>>> _nowNext = {};
+  final Map<dynamic, Future<List<EpgEntry>>> _fullDay = {};
 
   @override
   bool get wantKeepAlive => true;
@@ -32,8 +53,46 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
   @override
   void initState() {
     super.initState();
+    _vLeft.addListener(_onLeft);
+    _vRight.addListener(_onRight);
+    _hCtrl.addListener(_onH);
+    _tick = Timer.periodic(const Duration(seconds: 30), (_) {
+      if (mounted) setState(() {});
+    });
+    _recPulse = Timer.periodic(const Duration(milliseconds: 600), (_) {
+      if (mounted) setState(() {});
+    });
     _init();
   }
+
+  @override
+  void dispose() {
+    _tick?.cancel();
+    _recPulse?.cancel();
+    _vLeft.removeListener(_onLeft);
+    _vRight.removeListener(_onRight);
+    _hCtrl.removeListener(_onH);
+    _hCtrl.dispose();
+    _vLeft.dispose();
+    _vRight.dispose();
+    super.dispose();
+  }
+
+  void _onLeft() {
+    if (_syncing || !_vRight.hasClients) return;
+    _syncing = true;
+    _vRight.jumpTo(_vLeft.offset.clamp(0.0, _vRight.position.maxScrollExtent).toDouble());
+    _syncing = false;
+  }
+
+  void _onRight() {
+    if (_syncing || !_vLeft.hasClients) return;
+    _syncing = true;
+    _vLeft.jumpTo(_vRight.offset.clamp(0.0, _vLeft.position.maxScrollExtent).toDouble());
+    _syncing = false;
+  }
+
+  void _onH() => setState(() {});
 
   Future<void> _init() async {
     try {
@@ -55,13 +114,11 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
   String get _catName =>
       _cats.firstWhere((c) => c.id == _cat, orElse: () => Category(_cat ?? 'all', 'All channels')).name;
 
-  Future<void> _pickCategory() async {
-    final r = await showCategorySheet(context, categories: _cats, selected: _cat);
-    if (r != null && mounted) setState(() {
-      _cat = r;
-      _channels = _load();
-    });
-  }
+  Future<List<EpgEntry>> _nowNextFor(LiveStream s) =>
+      _nowNext.putIfAbsent(s.streamId, () => EpgCache.instance.nowNext(widget.client, s.streamId));
+
+  Future<List<EpgEntry>> _fullDayFor(LiveStream s) =>
+      _fullDay.putIfAbsent(s.streamId, () => EpgCache.instance.fullDay(widget.client, s.streamId));
 
   PlayerItem _liveItem(LiveStream s) {
     final url = widget.client.streamUrl('live', s.streamId, ext: 'ts');
@@ -75,73 +132,644 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
   void _play(List<LiveStream> all, int index) {
     final pl = all.map(_liveItem).toList();
     PlaybackController.instance.open(pl, index);
+    // Iniciar en miniatura (mini-player)
+    PlaybackController.instance.minimize();
+  }
+
+  void _catchUp(LiveStream channel, EpgEntry entry) {
+    final url = widget.client.timeshiftUrl(channel.streamId, entry.timeshiftStart, entry.durationMinutes);
+    PlaybackController.instance.open([
+      PlayerItem(url, '${channel.name} · ${entry.title}', ext: 'ts', poster: channel.icon),
+    ], 0);
+    PlaybackController.instance.minimize();
+  }
+
+  bool _canCatchUp(LiveStream ch, EpgEntry e) {
+    if (!ch.hasArchive || !e.isPast) return false;
+    final daysAgo = DateTime.now().difference(e.start).inDays;
+    return daysAgo <= (ch.tvArchiveDuration <= 0 ? 7 : ch.tvArchiveDuration);
+  }
+
+  String _time(DateTime d) {
+    String two(int n) => n.toString().padLeft(2, '0');
+    return '${two(d.hour)}:${two(d.minute)}';
+  }
+
+  DateTime _windowStart() {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day, n.hour - 1);
+  }
+
+  void _jumpNow() {
+    if (!_hCtrl.hasClients) return;
+    final x = DateTime.now().difference(_windowStart()).inMinutes * _pxMin;
+    _hCtrl.jumpTo((x - 120).clamp(0.0, _hCtrl.position.maxScrollExtent).toDouble());
+  }
+
+  // ---- REC helpers ----
+  Widget _recButton(LiveStream s) {
+    final active = Recorder.instance.activeFor(s.streamId);
+    final isRec = active != null;
+    final hasError = active != null && active.error.isNotEmpty;
+    final pulse = isRec && (DateTime.now().millisecondsSinceEpoch ~/ 600).isOdd;
+
+    return GestureDetector(
+      onTap: () {
+        if (isRec) {
+          Recorder.instance.stop(active.id);
+        } else {
+          Recorder.instance.startNow(
+            channelStreamId: s.streamId,
+            channelName: s.name,
+            channelIcon: s.icon,
+            streamUrl: widget.client.streamUrl('live', s.streamId, ext: 'ts'),
+            programTitle: '',
+            fallbackDuration: const Duration(hours: 2),
+          );
+        }
+      },
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 300),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
+        decoration: BoxDecoration(
+          color: hasError
+              ? Colors.redAccent.withValues(alpha: 0.25)
+              : isRec
+                  ? Colors.redAccent.withValues(alpha: pulse ? 0.35 : 0.15)
+                  : accent.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: hasError ? Colors.redAccent : isRec ? Colors.redAccent : accent.withValues(alpha: 0.5),
+            width: isRec ? 1.5 : 1,
+          ),
+          boxShadow: isRec
+              ? [BoxShadow(color: Colors.redAccent.withValues(alpha: 0.4), blurRadius: 8, spreadRadius: -2)]
+              : null,
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(
+            hasError ? Icons.error_outline_rounded : isRec ? Icons.fiber_manual_record_rounded : Icons.fiber_manual_record_rounded,
+            size: 13,
+            color: hasError ? Colors.redAccent : isRec ? Colors.redAccent : accent,
+          ),
+          const SizedBox(width: 6),
+          Text(
+            hasError ? 'ERROR' : isRec ? 'GRABANDO...' : 'REC',
+            style: TextStyle(
+              color: hasError ? Colors.redAccent : isRec ? Colors.redAccent : accent,
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  void _scheduleFromBlock(LiveStream s, EpgEntry e) {
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: surface,
+        title: Text('Program recording', style: TextStyle(color: textHi, fontWeight: FontWeight.w800)),
+        content: Text('Record "${e.title}" on ${s.name} from ${_time(e.start)} to ${_time(e.end)}?',
+            style: TextStyle(color: muted)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: Text('Cancel', style: TextStyle(color: subtle))),
+          FilledButton(
+            onPressed: () {
+              Navigator.pop(ctx);
+              Recorder.instance.schedule(
+                channelStreamId: s.streamId,
+                channelName: s.name,
+                channelIcon: s.icon,
+                streamUrl: widget.client.streamUrl('live', s.streamId, ext: 'ts'),
+                startAt: e.start,
+                endAt: e.end,
+                programTitle: e.title,
+              );
+            },
+            child: const Text('Record'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     super.build(context);
     if (!_ready) return BrandedLoading();
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const Padding(
-          padding: EdgeInsets.fromLTRB(20, 6, 20, 10),
-          child: Text('Live TV', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
-        ),
-        if (_cats.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-            child: GestureDetector(
-              onTap: _pickCategory,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                decoration: BoxDecoration(
-                  color: surfaceHi.withValues(alpha: 0.7),
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: line),
-                ),
-                child: Row(children: [
-                  Icon(Icons.grid_view_rounded, size: 18, color: accent),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Text(_catName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700)),
-                  ),
-                  Icon(Icons.keyboard_arrow_down_rounded, color: muted),
-                ]),
-              ),
-            ),
-          ),
+        _sidebar(),
+        Container(width: 1, color: line),
         Expanded(
-          child: FutureBuilder<List<LiveStream>>(
-            future: _channels,
-            builder: (context, snap) {
-              if (snap.connectionState != ConnectionState.done) {
-                return Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2));
-              }
-              final chans = snap.data ?? [];
-              if (chans.isEmpty) return Center(child: Text('No channels here.', style: TextStyle(color: subtle)));
-              return ListView.separated(
-                padding: const EdgeInsets.fromLTRB(12, 4, 12, 120),
-                itemCount: chans.length,
-                separatorBuilder: (_, _) => const SizedBox(height: 6),
-                itemBuilder: (_, i) => _ChannelRow(
-                  client: widget.client,
-                  channel: chans[i],
-                  onTap: () => _play(chans, i),
-                  onSchedule: () => _showSchedule(chans[i]),
-                ),
-              );
-            },
+          child: Column(
+            children: [
+              _topZone(),
+              Container(height: 1, color: line),
+              _toolbar(),
+              Container(height: 1, color: line),
+              Expanded(child: _grid()),
+            ],
           ),
         ),
       ],
     );
   }
 
-  // ---- full-day schedule + catch-up ----
+  Widget _sidebar() {
+    final q = _catQuery.trim().toLowerCase();
+    final cats = q.isEmpty ? _cats : _cats.where((c) => c.name.toLowerCase().contains(q)).toList();
+    return SizedBox(
+      width: _sideW,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
+            child: Row(children: [
+              const Text('Categories', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              const Spacer(),
+              Text('${_cats.length}', style: TextStyle(color: subtle, fontSize: 12, fontWeight: FontWeight.w700)),
+            ]),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            child: TextField(
+              onChanged: (v) => setState(() => _catQuery = v),
+              style: const TextStyle(fontSize: 12.5),
+              decoration: _searchDec('Search categories'),
+            ),
+          ),
+          Expanded(
+            child: ListView(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+              children: [
+                _catTile(null, 'All channels'),
+                ...cats.map((c) => _catTile(c.id, c.name)),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _catTile(String? id, String name) {
+    final sel = _cat == id;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: () {
+        if (_cat == id) return;
+        setState(() {
+          _cat = id;
+          _selected = null;
+          _channels = _load();
+        });
+      },
+      child: Container(
+        margin: const EdgeInsets.symmetric(vertical: 2),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        decoration: BoxDecoration(
+          color: sel ? accent.withValues(alpha: 0.16) : Colors.transparent,
+          borderRadius: BorderRadius.circular(10),
+          border: sel ? Border.all(color: accent.withValues(alpha: 0.5)) : null,
+        ),
+        child: Text(name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(fontSize: 12.5, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? accent : null)),
+      ),
+    );
+  }
+
+  InputDecoration _searchDec(String hint) => InputDecoration(
+        isDense: true,
+        hintText: hint,
+        hintStyle: TextStyle(color: subtle, fontSize: 12.5),
+        prefixIcon: Icon(Icons.search_rounded, size: 16, color: muted),
+        filled: true,
+        fillColor: surfaceHi.withValues(alpha: 0.7),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line)),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line)),
+        focusedBorder:
+            OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: accent.withValues(alpha: 0.6))),
+      );
+
+  Widget _topZone() => SizedBox(
+        height: 232,
+        child: Row(
+          children: [
+            Expanded(flex: 3, child: _preview()),
+            Container(width: 1, color: line),
+            Expanded(flex: 2, child: _infoPanel()),
+          ],
+        ),
+      );
+
+  Widget _preview() {
+    final s = _selected;
+    return Container(
+      color: surfaceHi.withValues(alpha: 0.35),
+      child: s == null
+          ? Center(
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                const Text('Nothing is playing', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                const SizedBox(height: 6),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 24),
+                  child: Text('Select a channel by clicking on it in the channel list.',
+                      textAlign: TextAlign.center, style: TextStyle(color: subtle, fontSize: 12)),
+                ),
+              ]),
+            )
+          : Center(
+              child: s.icon.isNotEmpty
+                  ? ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: CachedNetworkImage(imageUrl: s.icon, width: 120, height: 120, fit: BoxFit.contain,
+                          errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, size: 64, color: subtle)),
+                    )
+                  : Icon(Icons.live_tv_rounded, size: 64, color: subtle),
+            ),
+    );
+  }
+
+  Widget _infoPanel() {
+    final s = _selected;
+    if (s == null) {
+      return Padding(
+        padding: const EdgeInsets.all(18),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('PROGRAM', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+          const SizedBox(height: 8),
+          Text('No channel selected', style: TextStyle(color: subtle, fontSize: 13)),
+        ]),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Container(
+                width: 44,
+                height: 44,
+                color: surfaceHi,
+                padding: const EdgeInsets.all(5),
+                child: s.icon.isNotEmpty
+                    ? CachedNetworkImage(imageUrl: s.icon, fit: BoxFit.contain,
+                        errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, size: 20, color: subtle))
+                    : Icon(Icons.live_tv_rounded, size: 20, color: subtle),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                const SizedBox(height: 2),
+                Text(_catName, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: subtle, fontSize: 11.5)),
+              ]),
+            ),
+            if (s.hasArchive) Icon(Icons.history_rounded, size: 15, color: subtle),
+            const SizedBox(width: 8),
+            _recButton(s),
+          ]),
+          const SizedBox(height: 10),
+          Text('PROGRAM', style: TextStyle(color: accent, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+          const SizedBox(height: 6),
+          Expanded(
+            child: FutureBuilder<List<EpgEntry>>(
+              future: _nowNextFor(s),
+              builder: (_, snap) {
+                final list = snap.data ?? const <EpgEntry>[];
+                final now = list.isEmpty ? null : list.firstWhere((e) => e.isNow, orElse: () => list.first);
+                final ni = now == null ? -1 : list.indexOf(now);
+                final next = ni >= 0 && ni + 1 < list.length ? list[ni + 1] : null;
+                return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text('LIVE: ${now?.title ?? 'No program details available'}',
+                      maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 8),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(2),
+                    child: LinearProgressIndicator(
+                        value: now?.progress.toDouble() ?? 0,
+                        minHeight: 4,
+                        backgroundColor: surfaceHi,
+                        valueColor: AlwaysStoppedAnimation(accent)),
+                  ),
+                  const SizedBox(height: 10),
+                  Text('COMING UP TODAY',
+                      style: TextStyle(color: subtle, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                  const SizedBox(height: 6),
+                  Expanded(
+                    child: Text(next?.title ?? 'No upcoming program',
+                        maxLines: 3, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: muted, fontSize: 12.5)),
+                  ),
+                ]);
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _toolbar() {
+    final n = DateTime.now();
+    String two(int x) => x.toString().padLeft(2, '0');
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Row(children: [
+        Expanded(
+          child: SizedBox(height: 34, child: TextField(
+            onChanged: (v) => setState(() => _chanQuery = v),
+            style: const TextStyle(fontSize: 12.5),
+            decoration: _searchDec('Search channels'),
+          )),
+        ),
+        const SizedBox(width: 10),
+        _toolBtn('Now', Icons.schedule_rounded, _jumpNow),
+        const SizedBox(width: 8),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          decoration: BoxDecoration(
+              color: surfaceHi.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: line)),
+          child: Text('${two(n.hour)}:${two(n.minute)} · ${two(n.day)}/${two(n.month)}/${n.year}',
+              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: muted)),
+        ),
+        const SizedBox(width: 8),
+        DropdownButton<int>(
+          value: _hours,
+          dropdownColor: surface,
+          underline: const SizedBox.shrink(),
+          style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w700),
+          items: const [4, 8, 12].map((h) => DropdownMenuItem(value: h, child: Text('${h}h'))).toList(),
+          onChanged: (v) {
+            setState(() => _hours = v ?? 8);
+            WidgetsBinding.instance.addPostFrameCallback((_) => _jumpNow());
+          },
+        ),
+      ]),
+    );
+  }
+
+  Widget _toolBtn(String label, IconData ic, VoidCallback onTap) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: accent.withValues(alpha: 0.5))),
+          child: Row(mainAxisSize: MainAxisSize.min, children: [
+            Icon(ic, size: 15, color: accent),
+            const SizedBox(width: 6),
+            Text(label, style: TextStyle(color: accent, fontSize: 12, fontWeight: FontWeight.w800)),
+          ]),
+        ),
+      );
+
+  Widget _grid() {
+    return FutureBuilder<List<LiveStream>>(
+      future: _channels,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) {
+          return Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2));
+        }
+        final all = snap.data ?? const <LiveStream>[];
+        final q = _chanQuery.trim().toLowerCase();
+        final chans = q.isEmpty ? all : all.where((s) => s.name.toLowerCase().contains(q)).toList();
+        if (chans.isEmpty) return Center(child: Text('No channels here.', style: TextStyle(color: subtle)));
+        if (!_scrolledOnce) {
+          _scrolledOnce = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) => _jumpNow());
+        }
+        final start = _windowStart();
+        final totalMin = _hours * 60;
+        final width = totalMin * _pxMin;
+        return LayoutBuilder(
+          builder: (context, cons) {
+            final nowX =
+                DateTime.now().difference(start).inMinutes * _pxMin - (_hCtrl.hasClients ? _hCtrl.offset : 0.0);
+            final showNow = nowX >= 0 && nowX <= cons.maxWidth;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: _chanW,
+                  child: Column(children: [
+                    SizedBox(
+                        height: _headH,
+                        child: Center(
+                            child: Text('Channels · ${chans.length}',
+                                style: TextStyle(color: subtle, fontSize: 11.5, fontWeight: FontWeight.w800)))),
+                    Container(height: 1, color: line),
+                    Expanded(
+                      child: ListView.builder(
+                        controller: _vLeft,
+                        itemExtent: _rowH,
+                        itemCount: chans.length,
+                        itemBuilder: (_, i) => _chanCell(chans[i], () {
+                          setState(() => _selected = chans[i]);
+                          _play(chans, i);
+                        }),
+                      ),
+                    ),
+                  ]),
+                ),
+                Container(width: 1, color: line),
+                Expanded(
+                  child: Stack(
+                    clipBehavior: Clip.hardEdge,
+                    children: [
+                      SingleChildScrollView(
+                        controller: _hCtrl,
+                        scrollDirection: Axis.horizontal,
+                        child: SizedBox(
+                          width: width,
+                          child: Column(children: [
+                            SizedBox(height: _headH, child: _timeHeader(start, totalMin)),
+                            Container(height: 1, color: line),
+                            Expanded(
+                              child: ListView.builder(
+                                controller: _vRight,
+                                itemExtent: _rowH,
+                                itemCount: chans.length,
+                                itemBuilder: (_, i) => _progRow(chans[i], start, totalMin, width),
+                              ),
+                            ),
+                          ]),
+                        ),
+                      ),
+                      if (showNow) Positioned(left: nowX, top: 0, bottom: 0, child: Container(width: 2, color: accent)),
+                      if (showNow) Positioned(left: nowX - 26, top: 4, child: _nowChip()),
+                    ],
+                  ),
+                ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _timeHeader(DateTime start, int totalMin) {
+    final ticks = <Widget>[];
+    for (int m = 0; m < totalMin; m += 60) {
+      final t = start.add(Duration(minutes: m));
+      String two(int x) => x.toString().padLeft(2, '0');
+      ticks.add(Positioned(
+          left: m * _pxMin + 6,
+          top: 0,
+          bottom: 0,
+          child: Center(
+              child: Text('${two(t.hour)}:00',
+                  style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700)))));
+    }
+    return Stack(children: [
+      Positioned.fill(child: Container(color: surfaceHi.withValues(alpha: 0.35))),
+      ...ticks,
+    ]);
+  }
+
+  Widget _nowChip() {
+    final n = DateTime.now();
+    String two(int x) => x.toString().padLeft(2, '0');
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(9)),
+      child: Text('${two(n.hour)}:${two(n.minute)}',
+          style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
+    );
+  }
+
+  Widget _chanCell(LiveStream s, VoidCallback onTap) {
+    final sel = _selected?.streamId == s.streamId;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Container(
+        color: sel ? accent.withValues(alpha: 0.12) : null,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        child: Row(children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Container(
+              width: 40,
+              height: 40,
+              color: surfaceHi,
+              padding: const EdgeInsets.all(4),
+              child: s.icon.isNotEmpty
+                  ? CachedNetworkImage(imageUrl: s.icon, fit: BoxFit.contain,
+                      errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, size: 18, color: subtle))
+                  : Icon(Icons.live_tv_rounded, size: 18, color: subtle),
+            ),
+          ),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(s.name,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(fontSize: 11.5, fontWeight: sel ? FontWeight.w800 : FontWeight.w600)),
+          ),
+          if (s.hasArchive) Icon(Icons.history_rounded, size: 13, color: subtle),
+        ]),
+      ),
+    );
+  }
+
+  Widget _progRow(LiveStream s, DateTime start, int totalMin, double width) {
+    return SizedBox(
+      width: width,
+      height: _rowH,
+      child: FutureBuilder<List<EpgEntry>>(
+        future: _fullDayFor(s),
+        builder: (_, snap) {
+          final list = snap.data ?? const <EpgEntry>[];
+          final blocks = <Widget>[
+            Positioned.fill(child: Container(color: surfaceHi.withValues(alpha: 0.25))),
+          ];
+          for (final e in list) {
+            final sMin = e.start.difference(start).inMinutes;
+            final eMin = e.end.difference(start).inMinutes;
+            if (eMin <= 0 || sMin >= totalMin) continue;
+            final l = (sMin < 0 ? 0 : sMin) * _pxMin;
+            final r = (eMin > totalMin ? totalMin : eMin) * _pxMin;
+            if (r - l < 2) continue;
+            blocks.add(Positioned(left: l + 2, top: 5, bottom: 5, width: r - l - 6, child: _block(s, e)));
+          }
+          return Stack(clipBehavior: Clip.hardEdge, children: blocks);
+        },
+      ),
+    );
+  }
+
+  Widget _block(LiveStream s, EpgEntry e) {
+    final canWatch = _canCatchUp(s, e);
+    return GestureDetector(
+      onTap: () {
+        if (e.isNow) {
+          setState(() => _selected = s);
+          PlaybackController.instance.open([_liveItem(s)], 0);
+          PlaybackController.instance.minimize();
+        } else if (canWatch) {
+          _catchUp(s, e);
+        } else {
+          _showSchedule(s);
+        }
+      },
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: e.isNow ? accent.withValues(alpha: 0.22) : surfaceHi.withValues(alpha: 0.8),
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: e.isNow ? accent.withValues(alpha: 0.7) : line),
+        ),
+        child: Stack(children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(8, 4, 24, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Text(e.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, fontWeight: e.isNow ? FontWeight.w800 : FontWeight.w600)),
+                Text('${_time(e.start)} – ${_time(e.end)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 10, color: e.isNow ? accent : subtle)),
+              ],
+            ),
+          ),
+          if (!e.isNow && !e.isPast) Positioned(
+            right: 4, top: 4,
+            child: GestureDetector(
+              onTap: () => _scheduleFromBlock(s, e),
+              child: Icon(Icons.fiber_manual_record_rounded, size: 12, color: Colors.redAccent),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+
   void _showSchedule(LiveStream channel) {
     showModalBottomSheet(
       context: context,
@@ -152,128 +780,13 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         channel: channel,
         onWatch: (entry) {
           Navigator.pop(context);
-          final url = widget.client.timeshiftUrl(channel.streamId, entry.timeshiftStart, entry.durationMinutes);
-          PlaybackController.instance.open([
-            PlayerItem(url, '${channel.name} · ${entry.title}', ext: 'ts', poster: channel.icon),
-          ], 0);
+          _catchUp(channel, entry);
         },
       ),
     );
   }
 }
 
-/// One channel row: logo, name, now/next + progress, schedule button.
-class _ChannelRow extends StatelessWidget {
-  final XtreamClient client;
-  final LiveStream channel;
-  final VoidCallback onTap;
-  final VoidCallback onSchedule;
-  const _ChannelRow({required this.client, required this.channel, required this.onTap, required this.onSchedule});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(12),
-              child: Container(
-                width: 54,
-                height: 54,
-                color: surfaceHi,
-                padding: const EdgeInsets.all(6),
-                child: channel.icon.isNotEmpty
-                    ? CachedNetworkImage(
-                        imageUrl: channel.icon,
-                        fit: BoxFit.contain,
-                        errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, color: subtle, size: 24),
-                      )
-                    : Icon(Icons.live_tv_rounded, color: subtle, size: 24),
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(channel.name,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14.5)),
-                      ),
-                      if (channel.hasArchive)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Icon(Icons.history_rounded, size: 15, color: subtle),
-                        ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  FutureBuilder<List<EpgEntry>>(
-                    future: EpgCache.instance.nowNext(client, channel.streamId),
-                    builder: (_, snap) {
-                      final list = snap.data ?? const [];
-                      if (list.isEmpty) {
-                        return Text(
-                          snap.connectionState == ConnectionState.done ? 'No guide data' : '…',
-                          style: TextStyle(color: subtle, fontSize: 12),
-                        );
-                      }
-                      final now = list.firstWhere((e) => e.isNow, orElse: () => list.first);
-                      final ni = list.indexOf(now);
-                      final next = ni + 1 < list.length ? list[ni + 1] : null;
-                      return Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('Now · ${now.title}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 4),
-                          ClipRRect(
-                            borderRadius: BorderRadius.circular(2),
-                            child: LinearProgressIndicator(
-                              value: now.progress.toDouble(),
-                              minHeight: 3,
-                              backgroundColor: surfaceHi,
-                              valueColor: AlwaysStoppedAnimation(accent),
-                            ),
-                          ),
-                          if (next != null) ...[
-                            const SizedBox(height: 4),
-                            Text('Next · ${next.title}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: subtle, fontSize: 11.5)),
-                          ],
-                        ],
-                      );
-                    },
-                  ),
-                ],
-              ),
-            ),
-            IconButton(
-              onPressed: onSchedule,
-              icon: Icon(Icons.calendar_month_rounded, color: muted, size: 20),
-              tooltip: 'Schedule',
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Full-day schedule for a channel with catch-up actions on archived programmes.
 class _ScheduleSheet extends StatelessWidget {
   final XtreamClient client;
   final LiveStream channel;

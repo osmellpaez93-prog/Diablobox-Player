@@ -11,9 +11,10 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../xtream.dart';
 import 'downloads_screen.dart';
-import 'epg_guide_screen.dart';
 import 'globe_screen.dart';
+import 'guide_screen.dart';
 import 'home_screen.dart';
+import 'recordings_screen.dart';
 import 'update_dialog.dart';
 import 'mylist_screen.dart';
 import 'profile_screen.dart';
@@ -30,18 +31,11 @@ class HomeShell extends StatefulWidget {
 
 class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
-  // Auto-refresh the catalog when the app returns to the foreground (throttled),
-  // so recently-added movies surface without a manual Refresh.
   DateTime _lastRefresh = DateTime.now();
-  // Tabs initialise only once first opened — avoids a startup request burst
-  // (e.g. the Live guide loading EPG) that can trip the provider.
   final Set<int> _visited = {0};
 
-  // Total destinations (mobile shows 0–4; desktop sidebar adds Movies/Series/
-  // Live/TV-Guide/Downloads = 5/6/7/8/9 — see _pageFor and _Sidebar).
   static const _pageCount = 10;
 
-  // Mobile bottom-nav tabs (indices 0–4).
   static const _nav = [
     (icon: Icons.home_rounded, label: 'Home'),
     (icon: Icons.auto_awesome_rounded, label: 'Discover'),
@@ -54,7 +48,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    // Quietly check for a newer build once per launch (skip dev builds).
     if (kBuildNumber > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final info = await Updater.instance.check();
@@ -73,7 +66,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state != AppLifecycleState.resumed) return;
     final now = DateTime.now();
-    // Throttle: only re-fetch if it's been a few minutes since the last refresh.
     if (now.difference(_lastRefresh) > const Duration(minutes: 3)) {
       _lastRefresh = now;
       refreshContent();
@@ -88,8 +80,8 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         4 => ProfileScreen(client: widget.client, onLogout: widget.onLogout, onSwitch: widget.onSwitch),
         5 => SearchScreen(client: widget.client, initialSection: 'movie'),
         6 => SearchScreen(client: widget.client, initialSection: 'series'),
-        7 => SearchScreen(client: widget.client, initialSection: 'live'),
-        8 => EpgGuideScreen(client: widget.client),
+        7 => GuideScreen(client: widget.client),
+        8 => RecordingsScreen(),
         _ => DownloadsScreen(client: widget.client),
       };
 
@@ -116,7 +108,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
-  // ---- desktop: floating glass sidebar + full-bleed content ----
   Widget _wideLayout(List<Widget> pages) {
     return Row(
       children: [
@@ -126,7 +117,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     );
   }
 
-  // ---- mobile: floating bottom nav ----
   Widget _mobileLayout(List<Widget> pages) {
     return Stack(
       children: [
@@ -178,17 +168,11 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
-// ── Collapsing icon rail ─────────────────────────────────────────────────────
-// A thin icon-only rail that expands on hover to reveal labels, with a glowing
-// accent pill that physically slides to the active destination. All rows share
-// one coordinate space (a Stack) so the pill can animate between them.
-
 const double _railCollapsed = 76;
 const double _railExpanded = 250;
-const double _railItemH = 52; // height of one nav row
-const double _railGroupGap = 14; // gap a divider/group break occupies
+const double _railItemH = 52;
+const double _railGroupGap = 14;
 
-/// One entry in the rail: either a nav destination or a group separator.
 class _Nav {
   final IconData icon;
   final String label;
@@ -197,20 +181,18 @@ class _Nav {
   const _Nav(this.icon, this.label, this.page, {this.trailingIsDownloads = false});
 }
 
-// Flat, ordered list of destinations. `null` marks a group separator (gap).
-// Page indices match _HomeShellState._pageFor.
 const List<_Nav?> _railRows = [
   _Nav(Icons.home_rounded, 'Home', 0),
   _Nav(Icons.auto_awesome_rounded, 'Discover', 1),
   _Nav(Icons.movie_rounded, 'Movies', 5),
   _Nav(Icons.video_library_rounded, 'Series', 6),
   _Nav(Icons.live_tv_rounded, 'Live TV', 7),
-  _Nav(Icons.grid_view_rounded, 'TV Guide', 8),
+  _Nav(Icons.fiber_manual_record_rounded, 'Recordings', 8),
   _Nav(Icons.search_rounded, 'Search', 2),
-  null, // ── Library
+  null,
   _Nav(Icons.favorite_rounded, 'My List', 3),
   _Nav(Icons.download_rounded, 'Downloads', 9, trailingIsDownloads: true),
-  null, // ── Account
+  null,
   _Nav(Icons.person_rounded, 'Profile', 4),
 ];
 
@@ -225,7 +207,6 @@ class _Sidebar extends StatefulWidget {
 class _SidebarState extends State<_Sidebar> {
   bool _open = false;
 
-  /// Vertical offset of the row that owns [page], and whether it exists.
   double? _pillTop(int page) {
     double y = 0;
     for (final r in _railRows) {
@@ -277,7 +258,6 @@ class _SidebarState extends State<_Sidebar> {
                         height: _contentHeight,
                         child: Stack(
                           children: [
-                            // the sliding glow pill (behind the rows)
                             if (pillTop != null)
                               AnimatedPositioned(
                                 duration: const Duration(milliseconds: 340),
@@ -288,7 +268,6 @@ class _SidebarState extends State<_Sidebar> {
                                 height: _railItemH - 8,
                                 child: _pill(),
                               ),
-                            // the rows
                             Column(children: [for (final r in _railRows) _row(r)]),
                           ],
                         ),
@@ -316,7 +295,6 @@ class _SidebarState extends State<_Sidebar> {
         height: 74,
         child: Row(
           children: [
-            // brand mark stays fixed in the collapsed column; wordmark fades in
             SizedBox(width: _railCollapsed, child: Center(child: DBMark(size: 22))),
             Expanded(
               child: ClipRect(
@@ -345,7 +323,6 @@ class _SidebarState extends State<_Sidebar> {
 
   Widget _row(_Nav? r) {
     if (r == null) {
-      // group separator — a hairline that only shows when expanded
       return SizedBox(
         height: _railGroupGap,
         child: Center(
@@ -405,7 +382,6 @@ class _RailItem extends StatelessWidget {
         height: _railItemH,
         child: Stack(
           children: [
-            // hover wash (only when not the selected/pill row)
             if (active && !selected)
               Positioned.fill(
                 child: Padding(
@@ -415,7 +391,6 @@ class _RailItem extends StatelessWidget {
               ),
             Row(
               children: [
-                // fixed icon column — keeps icons pinned as the rail widens
                 SizedBox(width: _railCollapsed, child: Center(child: Icon(nav.icon, size: 22, color: selected ? Colors.white : (active ? textHi : muted)))),
                 Expanded(
                   child: ClipRect(
