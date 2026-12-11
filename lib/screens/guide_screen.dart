@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import '../catalog_cache.dart';
 import '../epg_cache.dart';
 import '../library.dart';
@@ -129,11 +130,20 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         epg: () => EpgCache.instance.nowNext(widget.client, s.streamId));
   }
 
-  void _play(List<LiveStream> all, int index) {
+    void _play(List<LiveStream> all, int index) {
+    final pc = PlaybackController.instance;
+    // Si ya está reproduciendo ESTE canal en preview → segundo click = pantalla completa
+    final alreadyPlaying = pc.hasMedia &&
+        pc.isLive &&
+        pc.minimized &&
+        pc.item.favRef?.id == all[index].streamId;
+    if (alreadyPlaying) {
+      pc.expand();
+      return;
+    }
     final pl = all.map(_liveItem).toList();
-    PlaybackController.instance.open(pl, index);
-    // Iniciar en miniatura (mini-player)
-    PlaybackController.instance.minimize();
+    pc.open(pl, index);
+    pc.minimize();
   }
 
   void _catchUp(LiveStream channel, EpgEntry entry) {
@@ -166,7 +176,6 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
     _hCtrl.jumpTo((x - 120).clamp(0.0, _hCtrl.position.maxScrollExtent).toDouble());
   }
 
-  // ---- REC helpers ----
   Widget _recButton(LiveStream s) {
     final active = Recorder.instance.activeFor(s.streamId);
     final isRec = active != null;
@@ -208,7 +217,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(
-            hasError ? Icons.error_outline_rounded : isRec ? Icons.fiber_manual_record_rounded : Icons.fiber_manual_record_rounded,
+            hasError ? Icons.error_outline_rounded : Icons.fiber_manual_record_rounded,
             size: 13,
             color: hasError ? Colors.redAccent : isRec ? Colors.redAccent : accent,
           ),
@@ -371,31 +380,96 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         ),
       );
 
-  Widget _preview() {
+  // Preview: muestra el Video real cuando hay media reproduciéndose
+  // (el PlayerHost está minimizado y no renderiza su propio Video).
+    Widget _preview() {
     final s = _selected;
     return Container(
       color: surfaceHi.withValues(alpha: 0.35),
-      child: s == null
-          ? Center(
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const Text('Nothing is playing', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
-                const SizedBox(height: 6),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 24),
-                  child: Text('Select a channel by clicking on it in the channel list.',
-                      textAlign: TextAlign.center, style: TextStyle(color: subtle, fontSize: 12)),
+      child: AnimatedBuilder(
+        animation: PlaybackController.instance,
+        builder: (context, _) {
+          final pc = PlaybackController.instance;
+          // Solo pintamos el Video aquí cuando está EN PREVIEW (minimizado).
+          // Cuando está expandido, PlayerHost lo pinta a pantalla completa encima.
+          if (pc.hasMedia && pc.controller != null && pc.minimized) {
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                Video(
+                  controller: pc.controller!,
+                  controls: NoVideoControls,
+                  fit: BoxFit.contain,
+                  subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false),
                 ),
-              ]),
-            )
-          : Center(
-              child: s.icon.isNotEmpty
-                  ? ClipRRect(
-                      borderRadius: BorderRadius.circular(16),
-                      child: CachedNetworkImage(imageUrl: s.icon, width: 120, height: 120, fit: BoxFit.contain,
-                          errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, size: 64, color: subtle)),
-                    )
-                  : Icon(Icons.live_tv_rounded, size: 64, color: subtle),
-            ),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        colors: [Colors.transparent, Colors.black.withValues(alpha: 0.8)],
+                      ),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          pc.item.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white, fontSize: 14, fontWeight: FontWeight.w700),
+                        ),
+                        if (pc.isLive) ...[
+                          const SizedBox(height: 4),
+                          Row(
+                            children: [
+                              Container(
+                                width: 6,
+                                height: 6,
+                                decoration: const BoxDecoration(color: Color(0xFFFF3B5C), shape: BoxShape.circle),
+                              ),
+                              const SizedBox(width: 6),
+                              const Text('LIVE',
+                                  style: TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w800, letterSpacing: 1)),
+                            ],
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            );
+          }
+          return s == null
+              ? Center(
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Text('Nothing is playing', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    const SizedBox(height: 6),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Text('Select a channel by clicking on it in the channel list.',
+                          textAlign: TextAlign.center, style: TextStyle(color: subtle, fontSize: 12)),
+                    ),
+                  ]),
+                )
+              : Center(
+                  child: s.icon.isNotEmpty
+                      ? ClipRRect(
+                          borderRadius: BorderRadius.circular(16),
+                          child: CachedNetworkImage(imageUrl: s.icon, width: 120, height: 120, fit: BoxFit.contain,
+                              errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, size: 64, color: subtle)),
+                        )
+                      : Icon(Icons.live_tv_rounded, size: 64, color: subtle),
+                );
+        },
+      ),
     );
   }
 

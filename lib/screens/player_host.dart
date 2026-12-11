@@ -16,10 +16,6 @@ import '../split.dart';
 import 'split_picker.dart';
 import '../theme.dart';
 
-/// The one and only player view — a persistent app-level overlay. A single
-/// [Video] (never recreated) animates between full-screen and a docked mini, so
-/// playback is continuous and there's never a second video surface (which races
-/// / crashes libmpv on desktop).
 class PlayerHost extends StatefulWidget {
   const PlayerHost({super.key});
   @override
@@ -38,43 +34,33 @@ class _PlayerHostState extends State<PlayerHost> {
   double _rate = 1.0;
   double _zoomScale = 1.0, _zoomStart = 1.0;
   bool _hadMedia = false;
-  bool _introDismissed = false; // hides the Skip-intro pill once used/dismissed
+  bool _introDismissed = false;
 
-  // split-screen: whether the MAIN (big, audio) slot is the primary player (pc).
-  // Swapping flips this — audio + big size follow the main slot.
   bool _splitMainIsPc = true;
   SplitController get sc => SplitController.instance;
 
-  // gesture state
   String? _gMode;
   double _curVol = 100, _curBri = 0.5, _gAccum = 0;
   Duration _gStartPos = Duration.zero, _gSeekTarget = Duration.zero;
   double _doubleTapX = 0;
 
-  // HUD
   String? _hud;
   IconData? _hudIcon;
   double? _hudValue;
   Timer? _hudTimer;
 
-  // sleep
   Timer? _sleepTimer;
   int _sleepMin = 0;
 
-  // in-player panel ('subs' | 'settings' | null) — used instead of bottom
-  // sheets since the player isn't inside a Navigator.
   String? _panelKind;
 
-  // subtitle appearance + sync
   double _subScale = 1.0;
   bool _subBg = false;
   double _subDelay = 0;
 
-  // hold-to-speed
   double _savedRate = 1.0;
   bool _holding = false;
 
-  // mini position
   Offset? _miniPos;
 
   static final bool _isDesktop =
@@ -118,19 +104,15 @@ class _PlayerHostState extends State<PlayerHost> {
     if (mounted) setState(() {});
   }
 
-  // ---- split screen ----
   Player get _mainPlayer => _splitMainIsPc ? pc.player! : sc.player!;
   StreamSubscription<bool>? _pcPlaySub, _scPlaySub;
 
-  /// Route audio to the big (main) slot, mute the other.
   void _applySplitAudio() {
     if (!sc.active) return;
     (_splitMainIsPc ? pc.player! : sc.player!).setVolume(_muted ? 0 : _curVol);
     (_splitMainIsPc ? sc.player! : pc.player!).setVolume(0);
   }
 
-  /// Whichever stream is actually playing becomes the primary (big + audio):
-  /// if the current main stalls/fails/pauses while the other is playing, swap.
   void _watchSplitPlay() {
     _pcPlaySub?.cancel();
     _scPlaySub?.cancel();
@@ -154,7 +136,6 @@ class _PlayerHostState extends State<PlayerHost> {
     _scheduleHide();
   }
 
-  /// Tap the small screen → it becomes the primary (big + audio) and plays.
   void _focusSmall() {
     final small = _splitMainIsPc ? sc.player! : pc.player!;
     setState(() => _splitMainIsPc = !_splitMainIsPc);
@@ -164,7 +145,7 @@ class _PlayerHostState extends State<PlayerHost> {
   }
 
   Future<void> _openSplitWith(PlayerItem it) async {
-    _splitMainIsPc = true; // pc keeps audio; the new pick is the small one
+    _splitMainIsPc = true;
     await sc.open(it);
     _applySplitAudio();
     _watchSplitPlay();
@@ -201,8 +182,6 @@ class _PlayerHostState extends State<PlayerHost> {
         ),
       );
 
-  // Each libmpv surface is a persistent Video (never recreated) — only its rect
-  // animates, so swapping the two is a smooth slide + resize.
   Widget _splitVideo(VideoController ctrl, Player p) => Stack(
         fit: StackFit.expand,
         children: [
@@ -221,7 +200,6 @@ class _PlayerHostState extends State<PlayerHost> {
     final smallW = w - bigW;
     const dur = Duration(milliseconds: 340);
     const curve = Curves.easeOutCubic;
-    // Rects each PLAYER occupies (animate when the primary is swapped).
     final pcBig = _splitMainIsPc;
     final mainTitle = _splitMainIsPc ? _item.title : (sc.item?.title ?? '');
     final smallTitle = _splitMainIsPc ? (sc.item?.title ?? '') : _item.title;
@@ -251,7 +229,6 @@ class _PlayerHostState extends State<PlayerHost> {
             child: _splitVideo(sc.controller!, sc.player!),
           ),
           Positioned(left: bigW - 1, top: 0, bottom: 0, width: 2, child: const ColoredBox(color: Colors.white24)),
-          // BIG (left) — tap toggles controls
           Positioned(
             left: 0,
             top: 0,
@@ -259,9 +236,7 @@ class _PlayerHostState extends State<PlayerHost> {
             height: h,
             child: GestureDetector(behavior: HitTestBehavior.opaque, onTap: _tap, child: const SizedBox.expand()),
           ),
-          // SMALL (right) — tap to enlarge + play; title + muted + close
           Positioned(left: bigW, top: 0, width: smallW, height: h, child: _smallChrome(smallTitle)),
-          // MAIN controls, over the big-left region only
           Positioned(
             left: 0,
             top: 0,
@@ -280,7 +255,7 @@ class _PlayerHostState extends State<PlayerHost> {
 
   Widget _smallChrome(String title) => GestureDetector(
         behavior: HitTestBehavior.opaque,
-        onTap: _focusSmall, // tap the small screen → enlarge + play
+        onTap: _focusSmall,
         child: Stack(
           fit: StackFit.expand,
           children: [
@@ -410,10 +385,8 @@ class _PlayerHostState extends State<PlayerHost> {
 
   void _onPc() {
     final has = pc.hasMedia;
-    // Only allow the OS to enter PiP when a video is actually loaded.
     Pip.instance.setAllowed(has);
     if (has && !_hadMedia) {
-      // fresh playback
       _controls = true;
       _zoomScale = 1.0;
       _fit = BoxFit.contain;
@@ -505,16 +478,20 @@ class _PlayerHostState extends State<PlayerHost> {
     setState(() {});
   }
 
-  // ---- build ----
-  @override
+    @override
   Widget build(BuildContext context) {
     if (!pc.hasMedia || pc.controller == null) {
       return const IgnorePointer(child: SizedBox.expand());
     }
-    // In PiP the OS shows the whole activity shrunk — force the video full-bleed
-    // and drop all chrome so only the picture is visible.
     final pip = Pip.instance.active.value;
     final mini = pc.minimized && !pip;
+
+    // LIVE en preview: el video lo muestra GuideScreen. PlayerHost NO pinta nada
+    // (evita el recuadro negro sobre el panel de info).
+    if (mini && pc.isLive) {
+      return const IgnorePointer(child: SizedBox.shrink());
+    }
+
     return Focus(
       focusNode: _focus,
       autofocus: true,
@@ -524,18 +501,19 @@ class _PlayerHostState extends State<PlayerHost> {
           final w = con.maxWidth, h = con.maxHeight;
           final wide = w >= 900;
           final mw = wide ? 340.0 : 200.0, mh = (wide ? 340.0 : 200.0) * 9 / 16;
-          final margin = wide ? 24.0 : 12.0, bottomGap = wide ? 24.0 : 108.0;
-          _miniPos ??= Offset(w - mw - margin, h - mh - bottomGap);
+          final margin = wide ? 24.0 : 12.0;
+          _miniPos ??= Offset(w - mw - margin, margin + 80);
           final mx = _miniPos!.dx.clamp(8.0, (w - mw - 8).clamp(8.0, w));
           final my = _miniPos!.dy.clamp(8.0, (h - mh - 8).clamp(8.0, h));
 
-          // Split-screen: two videos side by side (big = audio + controls).
           if (sc.active && !mini && !pip) return _splitStack(w, h);
 
           return Stack(
             children: [
               if (!mini) const Positioned.fill(child: ColoredBox(color: Colors.black)),
-              // The single persistent video — only its rect/shape animate.
+              // El Video SIEMPRE se pinta aquí (mini para movies, o fullscreen).
+              // Para LIVE minimizado ya devolvimos SizedBox.shrink arriba,
+              // así que nunca hay dos superficies a la vez.
               AnimatedPositioned(
                 duration: const Duration(milliseconds: 280),
                 curve: Curves.easeOutCubic,
@@ -583,8 +561,6 @@ class _PlayerHostState extends State<PlayerHost> {
     );
   }
 
-  // Desktop: any mouse movement reveals the controls, and the cursor is hidden
-  // while they're hidden during playback (like a native video player).
   void _onHover(PointerHoverEvent e) {
     if (!_isDesktop) return;
     if (!_controls && mounted) setState(() => _controls = true);
@@ -600,39 +576,40 @@ class _PlayerHostState extends State<PlayerHost> {
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: _tap,
-        onDoubleTapDown: (d) => _doubleTapX = d.localPosition.dx,
-        onDoubleTap: _onDoubleTap,
-        onLongPressStart: _isLive ? null : (_) => _holdSpeedStart(),
-        onLongPressEnd: _isLive ? null : (_) => _holdSpeedEnd(),
-        onScaleStart: _onScaleStart,
-        onScaleUpdate: _onScaleUpdate,
-        onScaleEnd: _onScaleEnd,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _hudOverlay(),
-            StreamBuilder<bool>(
-              stream: pc.player!.stream.buffering,
-              builder: (_, s) => (s.data ?? false)
-                  ? Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2.6))
-                  : const SizedBox.shrink(),
-            ),
-            AnimatedOpacity(
-              opacity: _controls ? 1 : 0,
-              duration: const Duration(milliseconds: 220),
-              child: IgnorePointer(ignoring: !_controls, child: _overlay()),
-            ),
-            // Skip-intro / Up-next prompts (shown regardless of control chrome).
-            _autoOverlays(),
-            if (_panelKind != null) _panel(),
-          ],
-        ),
+          onDoubleTapDown: (d) => _doubleTapX = d.localPosition.dx,
+          onDoubleTap: _onDoubleTap,
+          onLongPressStart: _isLive ? null : (_) => _holdSpeedStart(),
+          onLongPressEnd: _isLive ? null : (_) => _holdSpeedEnd(),
+          onScaleStart: _onScaleStart,
+          onScaleUpdate: _onScaleUpdate,
+          onScaleEnd: _onScaleEnd,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _hudOverlay(),
+              StreamBuilder<bool>(
+                stream: pc.player!.stream.buffering,
+                builder: (_, s) => (s.data ?? false)
+                    ? Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2.6))
+                    : const SizedBox.shrink(),
+              ),
+              AnimatedOpacity(
+                opacity: _controls ? 1 : 0,
+                duration: const Duration(milliseconds: 220),
+                child: IgnorePointer(ignoring: !_controls, child: _overlay()),
+              ),
+              _autoOverlays(),
+              if (_panelKind != null) _panel(),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _miniLayer(double mx, double my, double mw, double mh) {
+  // Mini-layer: cuando está minimizado, solo muestra controles (sin Video)
+  // porque el video real se está mostrando en el preview de GuideScreen.
+    Widget _miniLayer(double mx, double my, double mw, double mh) {
     return Positioned(
       left: mx,
       top: my,
@@ -644,25 +621,16 @@ class _PlayerHostState extends State<PlayerHost> {
         onPanUpdate: (d) => setState(() => _miniPos = Offset(mx, my) + d.delta),
         child: Stack(
           children: [
-            const Positioned.fill(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [Colors.black26, Colors.transparent, Colors.black45],
-                    stops: [0, 0.45, 1],
-                  ),
-                ),
-              ),
-            ),
             Align(
               alignment: Alignment.center,
               child: StreamBuilder<bool>(
                 stream: pc.player!.stream.playing,
                 initialData: pc.player!.state.playing,
-                builder: (_, s) => _miniBtn((s.data ?? false) ? Icons.pause_rounded : Icons.play_arrow_rounded,
-                    () => pc.player!.playOrPause(), 28),
+                builder: (_, s) => _miniBtn(
+                  (s.data ?? false) ? Icons.pause_rounded : Icons.play_arrow_rounded,
+                  () => pc.player!.playOrPause(),
+                  28,
+                ),
               ),
             ),
             Positioned(right: 2, top: 2, child: _miniBtn(Icons.close_rounded, _close, 18)),
@@ -689,9 +657,6 @@ class _PlayerHostState extends State<PlayerHost> {
   KeyEventResult _onKey(FocusNode node, KeyEvent e) {
     if (pc.minimized || (e is! KeyDownEvent && e is! KeyRepeatEvent)) return KeyEventResult.ignored;
     final k = e.logicalKey;
-    // TV remote / D-pad center, gamepad A, keyboard space/enter → show controls
-    // first if hidden, otherwise play/pause (direct transport — the expected
-    // TV video UX, no focus-hunting among tiny buttons).
     final isSelect = k == LogicalKeyboardKey.select ||
         k == LogicalKeyboardKey.enter ||
         k == LogicalKeyboardKey.numpadEnter ||
@@ -723,7 +688,6 @@ class _PlayerHostState extends State<PlayerHost> {
         _go(pc.index - 1);
       }
     } else if (k == LogicalKeyboardKey.arrowUp) {
-      // reveal controls (and bump volume hint on keyboard)
       setState(() => _controls = true);
       _scheduleHide();
     } else if (k == LogicalKeyboardKey.keyF) {
@@ -741,7 +705,6 @@ class _PlayerHostState extends State<PlayerHost> {
     return KeyEventResult.handled;
   }
 
-  // ---- gestures ----
   void _onDoubleTap() {
     final w = MediaQuery.of(context).size.width;
     if (_zoomScale > 1.05) {
@@ -894,7 +857,6 @@ class _PlayerHostState extends State<PlayerHost> {
     setState(() {});
   }
 
-  // ---- skip-intro / up-next overlays ----
   Widget _autoOverlays() {
     if (_isLive) return const SizedBox.shrink();
     final isEpisode = pc.item.progressKey?.startsWith('ep:') ?? false;
@@ -904,11 +866,9 @@ class _PlayerHostState extends State<PlayerHost> {
         final secs = (snap.data ?? Duration.zero).inSeconds;
         final total = pc.player!.state.duration.inSeconds;
         final remaining = total - secs;
-        // Up-next countdown takes priority near the end.
         if (_hasNext && pc.autoAdvance && total > 0 && remaining >= 0 && remaining <= 20) {
           return _nextEpisodeCard(remaining);
         }
-        // Skip intro for episodes, early in playback.
         if (isEpisode && !_introDismissed && secs >= 5 && secs < 80) {
           return _skipIntroPill();
         }
@@ -998,10 +958,7 @@ class _PlayerHostState extends State<PlayerHost> {
     );
   }
 
-  // ---- full controls ----
   Widget _overlay() {
-    // The overlay is always over (dark) video, so force white text/icons
-    // regardless of the app's light/dark theme; explicit colours still win.
     return DefaultTextStyle.merge(
       style: const TextStyle(color: Colors.white),
       child: IconTheme.merge(
@@ -1247,7 +1204,6 @@ class _PlayerHostState extends State<PlayerHost> {
     return h > 0 ? '$h:$mm:$ss' : '$m:$ss';
   }
 
-  // ---- in-player panels (no Navigator available, so not bottom sheets) ----
   void _pickSubtitles() {
     _hideTimer?.cancel();
     setState(() {
@@ -1272,8 +1228,6 @@ class _PlayerHostState extends State<PlayerHost> {
   Widget _panel() {
     final w = MediaQuery.sizeOf(context).width;
     final panelW = w < 640 ? w * 0.88 : 380.0;
-    // A dark, glassy side panel over the video (never the app's light surface),
-    // with a hidden scrollbar and white content.
     return Stack(
       children: [
         Positioned.fill(
