@@ -6,6 +6,7 @@ import '../playback.dart';
 import '../recorder.dart';
 import '../session.dart';
 import '../theme.dart';
+import '../xtream.dart';
 
 class RecordingsScreen extends StatefulWidget {
   const RecordingsScreen({super.key});
@@ -44,10 +45,8 @@ class _RecordingsScreenState extends State<RecordingsScreen> with AutomaticKeepA
                 children: [
                   const Text('Recordings', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800)),
                   const SizedBox(width: 12),
-                  // Indicador de grabaciones activas (ahora sí significa "grabando")
                   if (active.isNotEmpty) _liveBadge(active.length),
                   const Spacer(),
-                  // Botón de acción claro: "Nueva grabación"
                   _newRecordingButton(),
                 ],
               ),
@@ -70,7 +69,6 @@ class _RecordingsScreenState extends State<RecordingsScreen> with AutomaticKeepA
     );
   }
 
-  // Badge rojo pulsante SOLO cuando hay grabación real en curso
   Widget _liveBadge(int count) {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -91,14 +89,14 @@ class _RecordingsScreenState extends State<RecordingsScreen> with AutomaticKeepA
     );
   }
 
-  // Botón de acción: "Nueva grabación" — claro, con icono de add
   Widget _newRecordingButton() {
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () {
-          debugPrint('[REC] Botón "Nueva grabación" pulsado');
+          debugPrint('[REC] Botón pulsado');
+          debugPrint('[REC] activeClient es null: ${activeClient == null}');
           _openChannelPicker();
         },
         child: Container(
@@ -154,7 +152,7 @@ class _RecordingsScreenState extends State<RecordingsScreen> with AutomaticKeepA
     );
   }
 
-  Future<void> _openChannelPicker() async {
+  void _openChannelPicker() {
     final client = activeClient;
     if (client == null) {
       debugPrint('[REC] ERROR: activeClient es null');
@@ -165,10 +163,9 @@ class _RecordingsScreenState extends State<RecordingsScreen> with AutomaticKeepA
       }
       return;
     }
-
-    // Mostrar diálogo inmediatamente con spinner mientras carga
+    debugPrint('[REC] Cliente OK, abriendo diálogo');
     if (!mounted) return;
-    await showDialog(
+    showDialog(
       context: context,
       builder: (_) => _ChannelPickerDialog(client: client),
     );
@@ -283,57 +280,84 @@ class _RecordingsScreenState extends State<RecordingsScreen> with AutomaticKeepA
   }
 }
 
-/// Diálogo de selección de canal, aislado como widget propio para
-/// gestionar su propio ciclo de vida (carga + filtro en memoria).
+/// Diálogo de selección de canal agrupado por categorías (igual que Live TV).
+/// Sidebar izquierdo con categorías + panel derecho con canales de la
+/// categoría activa, cargados bajo demanda.
 class _ChannelPickerDialog extends StatefulWidget {
-  final dynamic client;
+  final XtreamClient client;
   const _ChannelPickerDialog({required this.client});
   @override
   State<_ChannelPickerDialog> createState() => _ChannelPickerDialogState();
 }
 
 class _ChannelPickerDialogState extends State<_ChannelPickerDialog> {
-  List<LiveStream> allChannels = [];
-  List<LiveStream> filtered = [];
-  bool loading = true;
-  String query = '';
+  List<Category> _cats = [];
+  String? _activeCat;
+  bool _loadingCats = true;
+
+  // Caché de canales por categoría (carga bajo demanda)
+  final Map<String, List<LiveStream>> _channelsByCat = {};
+  final Set<String> _loadingCat = {};
+  final Set<String> _failedCat = {};
+
+  String _query = '';
 
   @override
   void initState() {
     super.initState();
-    _load();
+    _loadCats();
   }
 
-  Future<void> _load() async {
+  Future<void> _loadCats() async {
     try {
-      final cats = await CatalogCache.instance.live(widget.client).catchError((_) => <Category>[]);
-      final list = <LiveStream>[];
-      for (final cat in cats) {
-        final streams = await widget.client.liveStreams(cat.id).catchError((_) => <LiveStream>[]);
-        list.addAll(streams);
-      }
+      final cats = await CatalogCache.instance.live(widget.client);
       if (!mounted) return;
       setState(() {
-        allChannels = list;
-        filtered = list;
-        loading = false;
+        _cats = cats;
+        _loadingCats = false;
+        if (cats.isNotEmpty) {
+          _activeCat = cats.first.id;
+          _loadCatChannels(cats.first.id);
+        }
       });
     } catch (e) {
+      debugPrint('[REC] Error cargando categorías: $e');
       if (!mounted) return;
-      setState(() => loading = false);
+      setState(() => _loadingCats = false);
     }
   }
 
-  void _filter(String v) {
-    setState(() {
-      query = v;
-      if (v.trim().isEmpty) {
-        filtered = allChannels;
-      } else {
-        final q = v.toLowerCase();
-        filtered = allChannels.where((s) => s.name.toLowerCase().contains(q)).toList();
-      }
-    });
+  Future<void> _loadCatChannels(String catId) async {
+    if (_channelsByCat.containsKey(catId) || _loadingCat.contains(catId)) return;
+    setState(() => _loadingCat.add(catId));
+    try {
+      final list = await widget.client.liveStreams(catId);
+      if (!mounted) return;
+      setState(() {
+        _channelsByCat[catId] = list;
+        _loadingCat.remove(catId);
+      });
+    } catch (e) {
+      debugPrint('[REC] Error cargando canales de $catId: $e');
+      if (!mounted) return;
+      setState(() {
+        _failedCat.add(catId);
+        _loadingCat.remove(catId);
+      });
+    }
+  }
+
+  void _selectCat(String id) {
+    if (_activeCat == id) return;
+    setState(() => _activeCat = id);
+    _loadCatChannels(id);
+  }
+
+  List<LiveStream> get _currentChannels {
+    final list = _channelsByCat[_activeCat] ?? const <LiveStream>[];
+    final q = _query.trim().toLowerCase();
+    if (q.isEmpty) return list;
+    return list.where((s) => s.name.toLowerCase().contains(q)).toList();
   }
 
   void _pick(LiveStream ch) {
@@ -367,10 +391,11 @@ class _ChannelPickerDialogState extends State<_ChannelPickerDialog> {
       backgroundColor: surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20), side: BorderSide(color: line)),
       child: SizedBox(
-        width: 560,
+        width: 820,
         height: 600,
         child: Column(
           children: [
+            // Header
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
               child: Row(
@@ -387,45 +412,146 @@ class _ChannelPickerDialogState extends State<_ChannelPickerDialog> {
                 ],
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: TextField(
-                onChanged: _filter,
-                autofocus: true,
-                decoration: InputDecoration(
-                  hintText: 'Buscar canal… (ej: dazn, la liga)',
-                  hintStyle: TextStyle(color: subtle, fontSize: 13),
-                  prefixIcon: Icon(Icons.search_rounded, color: muted, size: 20),
-                  filled: true,
-                  fillColor: surfaceHi.withValues(alpha: 0.7),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                  border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: line)),
-                  enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: line)),
-                  focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: BorderSide(color: accent)),
-                ),
-              ),
-            ),
-            const SizedBox(height: 10),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                children: [
-                  Text(loading ? 'Cargando canales…' : '${filtered.length} canales',
-                      style: TextStyle(color: subtle, fontSize: 11.5, fontWeight: FontWeight.w700)),
-                ],
-              ),
-            ),
-            const SizedBox(height: 6),
+            // Cuerpo: sidebar categorías + lista canales
             Expanded(
-              child: loading
+              child: _loadingCats
                   ? Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2))
-                  : filtered.isEmpty
+                  : _cats.isEmpty
+                      ? Center(child: Text('No hay categorías disponibles', style: TextStyle(color: subtle)))
+                      : Row(
+                          children: [
+                            _catSidebar(),
+                            Container(width: 1, color: line),
+                            Expanded(child: _channelPanel()),
+                          ],
+                        ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _catSidebar() {
+    return SizedBox(
+      width: 240,
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+            child: Row(
+              children: [
+                const Text('Categorías', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+                const Spacer(),
+                Text('${_cats.length}', style: TextStyle(color: subtle, fontSize: 12, fontWeight: FontWeight.w700)),
+              ],
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+              itemCount: _cats.length,
+              itemBuilder: (_, i) {
+                final c = _cats[i];
+                final sel = _activeCat == c.id;
+                return GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => _selectCat(c.id),
+                  child: Container(
+                    margin: const EdgeInsets.symmetric(vertical: 2),
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                    decoration: BoxDecoration(
+                      color: sel ? accent.withValues(alpha: 0.16) : Colors.transparent,
+                      borderRadius: BorderRadius.circular(10),
+                      border: sel ? Border.all(color: accent.withValues(alpha: 0.5)) : null,
+                    ),
+                    child: Text(c.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: sel ? FontWeight.w800 : FontWeight.w600,
+                            color: sel ? accent : null)),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _channelPanel() {
+    final cat = _cats.firstWhere((c) => c.id == _activeCat,
+        orElse: () => Category(_activeCat ?? '', 'Categoría'));
+    final isLoading = _loadingCat.contains(_activeCat);
+    final failed = _failedCat.contains(_activeCat);
+    final channels = _currentChannels;
+
+    return Column(
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 4, 14, 8),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(cat.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w800)),
+              ),
+              Text('${channels.length} canales',
+                  style: TextStyle(color: subtle, fontSize: 11.5, fontWeight: FontWeight.w700)),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+          child: TextField(
+            onChanged: (v) => setState(() => _query = v),
+            decoration: InputDecoration(
+              hintText: 'Buscar en ${cat.name}…',
+              hintStyle: TextStyle(color: subtle, fontSize: 12.5),
+              prefixIcon: Icon(Icons.search_rounded, color: muted, size: 18),
+              filled: true,
+              fillColor: surfaceHi.withValues(alpha: 0.7),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              border: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line)),
+              enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: line)),
+              focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: BorderSide(color: accent)),
+            ),
+          ),
+        ),
+        Expanded(
+          child: isLoading
+              ? Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2))
+              : failed
+                  ? Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(Icons.error_outline_rounded, color: Colors.redAccent, size: 32),
+                          const SizedBox(height: 8),
+                          Text('Error cargando canales', style: TextStyle(color: muted)),
+                          const SizedBox(height: 12),
+                          TextButton(
+                            onPressed: () {
+                              setState(() => _failedCat.remove(_activeCat));
+                              _loadCatChannels(_activeCat!);
+                            },
+                            child: Text('Reintentar', style: TextStyle(color: accent, fontWeight: FontWeight.w800)),
+                          ),
+                        ],
+                      ),
+                    )
+                  : channels.isEmpty
                       ? Center(child: Text('No se encontraron canales', style: TextStyle(color: subtle)))
                       : ListView.builder(
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-                          itemCount: filtered.length,
+                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                          itemCount: channels.length,
                           itemBuilder: (_, i) {
-                            final ch = filtered[i];
+                            final ch = channels[i];
                             return ListTile(
                               leading: ClipRRect(
                                 borderRadius: BorderRadius.circular(8),
@@ -448,10 +574,8 @@ class _ChannelPickerDialogState extends State<_ChannelPickerDialog> {
                             );
                           },
                         ),
-            ),
-          ],
         ),
-      ),
+      ],
     );
   }
 }
