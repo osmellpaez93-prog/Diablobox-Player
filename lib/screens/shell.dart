@@ -155,6 +155,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
           borderRadius: BorderRadius.circular(18),
         ),
         child: Row(
+          mainAxisSize: MainAxisSize.min,
           children: [
             Icon(_nav[i].icon, size: 21, color: sel ? Colors.white : muted),
             if (sel) ...[
@@ -173,6 +174,11 @@ const double _railCollapsed = 76;
 const double _railExpanded = 250;
 const double _railItemH = 52;
 const double _railGroupGap = 14;
+
+// Ancho mínimo (por encima de la columna del icono) a partir del cual se
+// muestra el contenido expandido. Evita overflows mientras el sidebar se
+// anima entre colapsado y expandido.
+const double _expandThreshold = 60;
 
 class _Nav {
   final IconData icon;
@@ -208,7 +214,9 @@ class _Sidebar extends StatefulWidget {
 class _SidebarState extends State<_Sidebar> {
   bool _open = false;
 
-  // Getters adaptativos: en móvil landscape (altura < 700) se reducen los tamaños
+  // Getters adaptativos: en móvil landscape (altura < 700) se reducen los tamaños.
+  // El borde derecho se pinta con foregroundDecoration, así que NO ocupa espacio
+  // y el contenido dispone del ancho completo.
   double get _collapsedW => MediaQuery.sizeOf(context).height >= 700 ? _railCollapsed : 56;
   double get _expandedW => MediaQuery.sizeOf(context).height >= 700 ? _railExpanded : 180;
   double get _itemH => MediaQuery.sizeOf(context).height >= 700 ? _railItemH : 44;
@@ -251,6 +259,9 @@ class _SidebarState extends State<_Sidebar> {
             width: w,
             decoration: BoxDecoration(
               color: surface.withValues(alpha: isDark ? 0.44 : 0.74),
+            ),
+            // El borde se dibuja por encima y no resta ancho al contenido.
+            foregroundDecoration: BoxDecoration(
               border: Border(right: BorderSide(color: line)),
             ),
             child: SafeArea(
@@ -297,32 +308,45 @@ class _SidebarState extends State<_Sidebar> {
         ),
       );
 
+  // Header: el contenido expandido solo se muestra cuando el ancho REAL
+  // (animado) es suficiente, evitando overflows durante la transición.
   Widget _header(BuildContext context) => SizedBox(
         height: 74,
-        child: Row(
-          children: [
-            SizedBox(width: _collapsedW, child: Center(child: DBMark(size: 22))),
-            if (_open)
-              Expanded(
-                child: ClipRect(
-                  child: Row(children: [
-                    Text('DiabloBox',
-                        style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: textHi, letterSpacing: -0.5)),
-                    const Spacer(),
-                    IconButton(
-                      tooltip: 'Refresh',
-                      onPressed: () {
-                        refreshContent();
-                        ScaffoldMessenger.of(context)
-                          ..hideCurrentSnackBar()
-                          ..showSnackBar(const SnackBar(content: Text('Refreshing content…'), duration: Duration(seconds: 2)));
-                      },
-                      icon: Icon(Icons.refresh_rounded, color: muted, size: 20),
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final showExpanded = _open && constraints.maxWidth > _collapsedW + _expandThreshold;
+            return Row(
+              children: [
+                SizedBox(width: _collapsedW, child: Center(child: DBMark(size: 20))),
+                if (showExpanded)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text('DiabloBox',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: textHi, letterSpacing: -0.5)),
+                          ),
+                          IconButton(
+                            tooltip: 'Refresh',
+                            onPressed: () {
+                              refreshContent();
+                              ScaffoldMessenger.of(context)
+                                ..hideCurrentSnackBar()
+                                ..showSnackBar(const SnackBar(content: Text('Refreshing content…'), duration: Duration(seconds: 2)));
+                            },
+                            icon: Icon(Icons.refresh_rounded, color: muted, size: 20),
+                          ),
+                        ],
+                      ),
                     ),
-                  ]),
-                ),
-              ),
-          ],
+                  ),
+              ],
+            );
+          },
         ),
       );
 
@@ -405,27 +429,39 @@ class _RailItem extends StatelessWidget {
                   child: DecoratedBox(decoration: BoxDecoration(color: surfaceHi.withValues(alpha: 0.7), borderRadius: BorderRadius.circular(16))),
                 ),
               ),
-            Row(
-              children: [
-                SizedBox(width: collapsedW, child: Center(child: Icon(nav.icon, size: 22, color: selected ? Colors.white : (active ? textHi : muted)))),
-                Expanded(
-                  child: ClipRect(
-                    child: Row(
-                      children: [
-                        Expanded(
-                          child: Text(nav.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.clip,
-                              softWrap: false,
-                              style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w600, fontSize: 14.5, color: fg)),
-                        ),
-                        if (trailing != null) trailing,
-                        const SizedBox(width: 16),
-                      ],
+            LayoutBuilder(
+              builder: (context, constraints) {
+                // Solo mostramos la etiqueta cuando hay espacio real para ella.
+                final showLabel = constraints.maxWidth > collapsedW + _expandThreshold;
+                return Row(
+                  children: [
+                    SizedBox(
+                      width: collapsedW,
+                      child: Center(child: Icon(nav.icon, size: 20, color: selected ? Colors.white : (active ? textHi : muted))),
                     ),
-                  ),
-                ),
-              ],
+                    if (showLabel)
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: Text(nav.label,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(fontWeight: selected ? FontWeight.w800 : FontWeight.w600, fontSize: 14.5, color: fg)),
+                              ),
+                              if (trailing != null) ...[
+                                const SizedBox(width: 4),
+                                trailing,
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                  ],
+                );
+              },
             ),
           ],
         ),
