@@ -168,6 +168,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
+// Constantes base (PC)
 const double _railCollapsed = 76;
 const double _railExpanded = 250;
 const double _railItemH = 52;
@@ -207,6 +208,11 @@ class _Sidebar extends StatefulWidget {
 class _SidebarState extends State<_Sidebar> {
   bool _open = false;
 
+  // Getters adaptativos: en móvil landscape (altura < 700) se reducen los tamaños
+  double get _collapsedW => MediaQuery.sizeOf(context).height >= 700 ? _railCollapsed : 56;
+  double get _expandedW => MediaQuery.sizeOf(context).height >= 700 ? _railExpanded : 180;
+  double get _itemH => MediaQuery.sizeOf(context).height >= 700 ? _railItemH : 44;
+
   double? _pillTop(int page) {
     double y = 0;
     for (final r in _railRows) {
@@ -215,7 +221,7 @@ class _SidebarState extends State<_Sidebar> {
         continue;
       }
       if (r.page == page) return y;
-      y += _railItemH;
+      y += _itemH;
     }
     return null;
   }
@@ -223,14 +229,14 @@ class _SidebarState extends State<_Sidebar> {
   double get _contentHeight {
     double y = 0;
     for (final r in _railRows) {
-      y += r == null ? _railGroupGap : _railItemH;
+      y += r == null ? _railGroupGap : _itemH;
     }
     return y;
   }
 
   @override
   Widget build(BuildContext context) {
-    final w = _open ? _railExpanded : _railCollapsed;
+    final w = _open ? _expandedW : _collapsedW;
     final pillTop = _pillTop(widget.index);
 
     return MouseRegion(
@@ -265,7 +271,7 @@ class _SidebarState extends State<_Sidebar> {
                                 top: pillTop + 4,
                                 left: 10,
                                 right: 10,
-                                height: _railItemH - 8,
+                                height: _itemH - 8,
                                 child: _pill(),
                               ),
                             Column(children: [for (final r in _railRows) _row(r)]),
@@ -295,11 +301,11 @@ class _SidebarState extends State<_Sidebar> {
         height: 74,
         child: Row(
           children: [
-            SizedBox(width: _railCollapsed, child: Center(child: DBMark(size: 22))),
-            Expanded(
-              child: ClipRect(
-                child: Row(
-                  children: [
+            SizedBox(width: _collapsedW, child: Center(child: DBMark(size: 22))),
+            if (_open)
+              Expanded(
+                child: ClipRect(
+                  child: Row(children: [
                     Text('DiabloBox',
                         style: TextStyle(fontSize: 21, fontWeight: FontWeight.w800, color: textHi, letterSpacing: -0.5)),
                     const Spacer(),
@@ -313,10 +319,9 @@ class _SidebarState extends State<_Sidebar> {
                       },
                       icon: Icon(Icons.refresh_rounded, color: muted, size: 20),
                     ),
-                  ],
+                  ]),
                 ),
               ),
-            ),
           ],
         ),
       );
@@ -339,6 +344,8 @@ class _SidebarState extends State<_Sidebar> {
       nav: r,
       selected: sel,
       open: _open,
+      collapsedW: _collapsedW,
+      itemH: _itemH,
       onTap: () => widget.onSelect(r.page),
     );
   }
@@ -348,8 +355,17 @@ class _RailItem extends StatelessWidget {
   final _Nav nav;
   final bool selected;
   final bool open;
+  final double collapsedW;
+  final double itemH;
   final VoidCallback onTap;
-  const _RailItem({required this.nav, required this.selected, required this.open, required this.onTap});
+  const _RailItem({
+    required this.nav,
+    required this.selected,
+    required this.open,
+    required this.collapsedW,
+    required this.itemH,
+    required this.onTap,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -379,7 +395,7 @@ class _RailItem extends StatelessWidget {
     return FocusableTap(
       onTap: onTap,
       builder: (context, active) => SizedBox(
-        height: _railItemH,
+        height: itemH,
         child: Stack(
           children: [
             if (active && !selected)
@@ -391,7 +407,7 @@ class _RailItem extends StatelessWidget {
               ),
             Row(
               children: [
-                SizedBox(width: _railCollapsed, child: Center(child: Icon(nav.icon, size: 22, color: selected ? Colors.white : (active ? textHi : muted)))),
+                SizedBox(width: collapsedW, child: Center(child: Icon(nav.icon, size: 22, color: selected ? Colors.white : (active ? textHi : muted)))),
                 Expanded(
                   child: ClipRect(
                     child: Row(

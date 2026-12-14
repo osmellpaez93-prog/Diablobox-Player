@@ -406,7 +406,10 @@ class _PlayerHostState extends State<PlayerHost> {
     if (_isDesktop) {
       if (_fullscreen) windowManager.setFullScreen(false);
     } else {
-      SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+      SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
     }
     _fullscreen = false;
