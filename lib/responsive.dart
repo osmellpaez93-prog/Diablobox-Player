@@ -12,7 +12,6 @@ const double kMaxContent = 1500;
 bool isWide(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
   final orientation = MediaQuery.orientationOf(context);
-  // Landscape → siempre layout desktop (móvil en horizontal = tablet/TV)
   if (orientation == Orientation.landscape) return true;
   return size.width >= kWideBreakpoint;
 }
@@ -21,4 +20,12 @@ bool isWide(BuildContext context) {
 int gridColumns(double width, {double tile = 170, int min = 3, int max = 8}) {
   final n = (width / tile).floor();
   return n.clamp(min, max);
+}
+
+/// Escala proporcional al ALTO de pantalla. En landscape el alto es el cuello
+/// de botella. 1.0 en 1080px (PC), ~0.5 en móvil landscape (~400-540px).
+/// Nunca baja de 0.5 para mantener legibilidad.
+double uiScale(BuildContext context) {
+  final h = MediaQuery.sizeOf(context).height;
+  return (h / 1080).clamp(0.5, 1.0);
 }

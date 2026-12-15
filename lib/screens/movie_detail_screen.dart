@@ -108,7 +108,7 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     final m = widget.movie;
     final info = _info;
     final t = _tmdb;
-    // Prefer richer TMDB metadata, fall back to provider data.
+    final s = uiScale(context);
     final backdrop = (t?.backdrop.isNotEmpty == true)
         ? t!.backdrop
         : (info?.backdrop.isNotEmpty == true ? info!.backdrop : m.icon);
@@ -128,11 +128,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     Widget posterCard(double w) => Container(
           width: w,
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(16 * s),
             boxShadow: glow(Colors.black, blur: 30, y: 14, a: 0.55),
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(16 * s),
             child: AspectRatio(
               aspectRatio: 2 / 3,
               child: posterUrl.isNotEmpty
@@ -143,10 +143,10 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
         );
 
     Widget chip(Widget child) => Container(
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
+          padding: EdgeInsets.symmetric(horizontal: 11 * s, vertical: 6 * s),
           decoration: BoxDecoration(
             color: surfaceHi.withValues(alpha: 0.7),
-            borderRadius: BorderRadius.circular(10),
+            borderRadius: BorderRadius.circular(10 * s),
             border: Border.all(color: line),
           ),
           child: child,
@@ -154,18 +154,18 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
 
     Widget metaChips(WrapAlignment align) => Wrap(
           alignment: align,
-          spacing: 8,
-          runSpacing: 8,
+          spacing: 8 * s,
+          runSpacing: 8 * s,
           children: [
             if (rating > 0)
               chip(Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.star_rounded, color: gold, size: 15),
-                const SizedBox(width: 4),
-                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 13)),
+                Icon(Icons.star_rounded, color: gold, size: 15 * s),
+                SizedBox(width: 4 * s),
+                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 13 * s)),
               ])),
-            if (year.isNotEmpty) chip(Text(year, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
-            if (info?.duration.isNotEmpty == true) chip(Text(info!.duration, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13))),
-            if (genre.isNotEmpty) chip(Text(genre, style: TextStyle(color: muted, fontSize: 13))),
+            if (year.isNotEmpty) chip(Text(year, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13 * s))),
+            if (info?.duration.isNotEmpty == true) chip(Text(info!.duration, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13 * s))),
+            if (genre.isNotEmpty) chip(Text(genre, style: TextStyle(color: muted, fontSize: 13 * s))),
           ],
         );
 
@@ -176,13 +176,13 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             return GestureDetector(
               onTap: () => Library.instance.toggleFav(_ref()),
               child: Container(
-                padding: const EdgeInsets.all(15),
+                padding: EdgeInsets.all(15 * s),
                 decoration: BoxDecoration(
                   color: surfaceHi.withValues(alpha: 0.8),
-                  borderRadius: BorderRadius.circular(16),
+                  borderRadius: BorderRadius.circular(16 * s),
                   border: Border.all(color: line),
                 ),
-                child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? accent2 : textHi, size: 22),
+                child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? accent2 : textHi, size: 22 * s),
               ),
             );
           },
@@ -195,42 +195,42 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
         Widget inner;
         VoidCallback? onTap;
         if (d?.status == DlStatus.completed) {
-          inner = Icon(Icons.download_done_rounded, color: accent, size: 22);
+          inner = Icon(Icons.download_done_rounded, color: accent, size: 22 * s);
           onTap = () => _removeDownload(d!);
         } else if (d?.status == DlStatus.queued) {
           onTap = () => Downloads.instance.cancel(_dlId);
-          inner = Icon(Icons.schedule_rounded, color: muted, size: 22);
+          inner = Icon(Icons.schedule_rounded, color: muted, size: 22 * s);
         } else if (d?.status == DlStatus.downloading) {
           onTap = () => Downloads.instance.pause(_dlId);
           inner = SizedBox(
-            width: 22,
-            height: 22,
+            width: 22 * s,
+            height: 22 * s,
             child: Stack(alignment: Alignment.center, children: [
               CircularProgressIndicator(value: d!.total > 0 ? d.progress : null, strokeWidth: 2.4, color: accent),
-              Icon(Icons.pause_rounded, size: 12, color: textHi),
+              Icon(Icons.pause_rounded, size: 12 * s, color: textHi),
             ]),
           );
         } else if (d?.status == DlStatus.paused) {
           onTap = () => Downloads.instance.resume(_dlId);
           inner = SizedBox(
-            width: 22,
-            height: 22,
+            width: 22 * s,
+            height: 22 * s,
             child: Stack(alignment: Alignment.center, children: [
               CircularProgressIndicator(value: d!.total > 0 ? d.progress : null, strokeWidth: 2.4, color: accent.withValues(alpha: 0.5)),
-              Icon(Icons.play_arrow_rounded, size: 13, color: textHi),
+              Icon(Icons.play_arrow_rounded, size: 13 * s, color: textHi),
             ]),
           );
         } else {
-          inner = Icon(Icons.download_rounded, color: textHi, size: 22);
+          inner = Icon(Icons.download_rounded, color: textHi, size: 22 * s);
           onTap = _download;
         }
         return GestureDetector(
           onTap: onTap,
           child: Container(
-            padding: const EdgeInsets.all(15),
+            padding: EdgeInsets.all(15 * s),
             decoration: BoxDecoration(
               color: surfaceHi.withValues(alpha: 0.8),
-              borderRadius: BorderRadius.circular(16),
+              borderRadius: BorderRadius.circular(16 * s),
               border: Border.all(color: line),
             ),
             child: inner,
@@ -243,36 +243,37 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       final play = GestureDetector(
         onTap: _play,
         child: Container(
-          padding: EdgeInsets.symmetric(horizontal: expandPlay ? 0 : 34, vertical: 15),
-          decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(16), boxShadow: glow(accent, blur: 22, y: 8, a: 0.5)),
-          child: const Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
-            Icon(Icons.play_arrow_rounded, size: 24, color: Colors.white),
-            SizedBox(width: 6),
-            Text('Play', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: Colors.white)),
+          padding: EdgeInsets.symmetric(horizontal: expandPlay ? 0 : 34 * s, vertical: 15 * s),
+          decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(16 * s), boxShadow: glow(accent, blur: 22, y: 8, a: 0.5)),
+          child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
+            Icon(Icons.play_arrow_rounded, size: 24 * s, color: Colors.white),
+            SizedBox(width: 6 * s),
+            Text('Play', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16 * s, color: Colors.white)),
           ]),
         ),
       );
-      return Row(
+      return Wrap(
+        spacing: 12 * s,
+        runSpacing: 12 * s,
         children: [
-          expandPlay ? Expanded(child: play) : play,
-          if (t?.trailerUrl != null) ...[
-            const SizedBox(width: 12),
+          if (expandPlay)
+            SizedBox(width: double.infinity, child: play)
+          else
+            play,
+          if (t?.trailerUrl != null)
             GestureDetector(
               onTap: _trailer,
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 15),
-                decoration: BoxDecoration(color: surfaceHi.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(16), border: Border.all(color: line)),
+                padding: EdgeInsets.symmetric(horizontal: 18 * s, vertical: 15 * s),
+                decoration: BoxDecoration(color: surfaceHi.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(16 * s), border: Border.all(color: line)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.smart_display_rounded, color: accent, size: 22),
-                  const SizedBox(width: 6),
-                  const Text('Trailer', style: TextStyle(fontWeight: FontWeight.w800)),
+                  Icon(Icons.smart_display_rounded, color: accent, size: 22 * s),
+                  SizedBox(width: 6 * s),
+                  Text('Trailer', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14 * s)),
                 ]),
               ),
             ),
-          ],
-          const SizedBox(width: 12),
           dlBtn(),
-          const SizedBox(width: 12),
           favBtn(),
         ],
       );
@@ -285,16 +286,16 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
                 .animate()
                 .fadeIn()
                 .slideY(begin: 0.15, end: 0),
-            const SizedBox(height: 14),
+            SizedBox(height: 14 * s),
             metaChips(align == CrossAxisAlignment.center ? WrapAlignment.center : WrapAlignment.start),
-            const SizedBox(height: 22),
+            SizedBox(height: 22 * s),
             actions(align != CrossAxisAlignment.center ? false : true),
             if (plot.isNotEmpty) ...[
-              const SizedBox(height: 24),
-              Text(plot, textAlign: align == CrossAxisAlignment.center ? TextAlign.center : TextAlign.start, style: TextStyle(color: muted, height: 1.6, fontSize: 15)),
+              SizedBox(height: 24 * s),
+              Text(plot, textAlign: align == CrossAxisAlignment.center ? TextAlign.center : TextAlign.start, style: TextStyle(color: muted, height: 1.6, fontSize: 15 * s)),
             ],
             if (cast.isNotEmpty) ...[
-              const SizedBox(height: 18),
+              SizedBox(height: 18 * s),
               _meta('Cast', cast, ta),
             ],
             if (info?.director.isNotEmpty == true) _meta('Director', info!.director, ta),
@@ -307,17 +308,17 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 1080),
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(36, 0, 36, 56),
+                  padding: EdgeInsets.fromLTRB(36 * s, 0, 36 * s, 56 * s),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SizedBox(height: 280),
+                      SizedBox(height: 280 * s),
                       Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          posterCard(232),
-                          const SizedBox(width: 40),
-                          Expanded(child: Padding(padding: const EdgeInsets.only(top: 28), child: infoBlock(CrossAxisAlignment.start, TextAlign.start, 40))),
+                          posterCard(232 * s),
+                          SizedBox(width: 40 * s),
+                          Expanded(child: Padding(padding: EdgeInsets.only(top: 28 * s), child: infoBlock(CrossAxisAlignment.start, TextAlign.start, 40 * s))),
                         ],
                       ),
                     ],
@@ -327,14 +328,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             ),
           )
         : SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(22, 0, 22, 44),
+            padding: EdgeInsets.fromLTRB(22 * s, 0, 22 * s, 44 * s),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 SizedBox(height: h * 0.20),
-                posterCard(150),
-                const SizedBox(height: 22),
-                infoBlock(CrossAxisAlignment.center, TextAlign.center, 26),
+                posterCard(150 * s),
+                SizedBox(height: 22 * s),
+                infoBlock(CrossAxisAlignment.center, TextAlign.center, 26 * s),
               ],
             ),
           );
@@ -343,12 +344,11 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
       backgroundColor: bg,
       body: Stack(
         children: [
-          // Full-bleed backdrop with a fade into the page.
           Positioned(
             top: 0,
             left: 0,
             right: 0,
-            height: wide ? 540 : h * 0.5,
+            height: wide ? 540 * s : h * 0.5,
             child: ShaderMask(
               shaderCallback: (r) => const LinearGradient(
                 begin: Alignment.topCenter,
@@ -374,7 +374,6 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
             ),
           ),
           SafeArea(child: body),
-          // pinned back button
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(8),

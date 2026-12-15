@@ -67,8 +67,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   }
 
   void _onRefresh() {
-  if (mounted) setState(() { _future = _loadHome(); });
-}
+    if (mounted) setState(() { _future = _loadHome(); });
+  }
 
   Future<void> _pullRefresh() async {
     refreshContent();
@@ -166,6 +166,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   }
 
   Widget _libraryRows({bool continueRow = true}) {
+    final s = uiScale(context);
     final cont = continueRow ? Library.instance.continueWatching() : const <Progress>[];
     final recent = Library.instance.recent;
     if (cont.isEmpty && recent.isEmpty) return const SizedBox.shrink();
@@ -173,33 +174,33 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (cont.isNotEmpty) ...[
-          const Padding(
-            padding: EdgeInsets.only(top: 24),
-            child: SectionHeader(title: 'Continue watching'),
+          Padding(
+            padding: EdgeInsets.only(top: 24 * s),
+            child: const SectionHeader(title: 'Continue watching'),
           ),
           SizedBox(
-            height: 168,
+            height: 168 * s,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: 16 * s),
               itemCount: cont.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              separatorBuilder: (_, _) => SizedBox(width: 14 * s),
               itemBuilder: (_, i) => _ContinueCard(progress: cont[i], onTap: () => _resume(cont[i])),
             ),
           ),
         ],
         if (recent.isNotEmpty) ...[
-          const Padding(
-            padding: EdgeInsets.only(top: 24),
-            child: SectionHeader(title: 'Jump back in'),
+          Padding(
+            padding: EdgeInsets.only(top: 24 * s),
+            child: const SectionHeader(title: 'Jump back in'),
           ),
           SizedBox(
-            height: kPosterW * 1.5 + 4,
+            height: kPosterW * s * 1.5 + 4 * s,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: 16 * s),
               itemCount: recent.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 14),
+              separatorBuilder: (_, _) => SizedBox(width: 14 * s),
               itemBuilder: (_, i) => _RecentCard(item: recent[i], index: i, onTap: () => _openRecent(recent[i])),
             ),
           ),
@@ -210,21 +211,22 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
   void _openMovie(VodStream m) => _push(MovieDetailScreen(client: widget.client, movie: m));
 
-  // ── BENTO ROW FUTURISTA ──────────────────────────────────────────────────
+  // ── BENTO ROW ────────────────────────────────────────────────────────────
   Widget _bentoRow(XtreamClient c, _HomeData d, Future<List<VodStream>> pool) {
-    final pad = isWide(context) ? 20.0 : 16.0;
+    final s = uiScale(context);
+    final pad = isWide(context) ? 20.0 * s : 16.0 * s;
     if (isWide(context)) {
       return Padding(
-        padding: EdgeInsets.fromLTRB(pad, 26, pad, 0),
+        padding: EdgeInsets.fromLTRB(pad, 26 * s, pad, 0),
         child: SizedBox(
-          height: 194,
+          height: 194 * s,
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Expanded(flex: 5, child: AnimatedBuilder(animation: Library.instance, builder: (_, __) => _continueTile())),
-              const SizedBox(width: 16),
+              SizedBox(width: 16 * s),
               Expanded(flex: 3, child: _liveTile(c, d)),
-              const SizedBox(width: 16),
+              SizedBox(width: 16 * s),
               Expanded(flex: 3, child: _surpriseTile(pool)),
             ],
           ),
@@ -232,18 +234,18 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
       );
     }
     return Padding(
-      padding: EdgeInsets.fromLTRB(pad, 24, pad, 0),
+      padding: EdgeInsets.fromLTRB(pad, 24 * s, pad, 0),
       child: Column(
         children: [
-          SizedBox(height: 150, child: AnimatedBuilder(animation: Library.instance, builder: (_, __) => _continueTile())),
-          const SizedBox(height: 14),
+          SizedBox(height: 150 * s, child: AnimatedBuilder(animation: Library.instance, builder: (_, __) => _continueTile())),
+          SizedBox(height: 14 * s),
           SizedBox(
-            height: 120,
+            height: 120 * s,
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: _liveTile(c, d)),
-                const SizedBox(width: 14),
+                SizedBox(width: 14 * s),
                 Expanded(child: _surpriseTile(pool)),
               ],
             ),
@@ -253,7 +255,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     );
   }
 
-  // ── BENTO TILE FUTURISTA con borde holográfico ───────────────────────────
+  // ── BENTO TILE ───────────────────────────────────────────────────────────
   Widget _bentoTile({
     required String? image,
     required IconData icon,
@@ -265,22 +267,21 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     IconData? fallbackIcon,
     required VoidCallback onTap,
   }) {
+    final s = uiScale(context);
     final baseColor = tint ?? accent;
     return HoverScale(
       child: GestureDetector(
         onTap: onTap,
         child: ClipRRect(
-          borderRadius: BorderRadius.circular(20),
+          borderRadius: BorderRadius.circular(20 * s),
           child: Stack(
             fit: StackFit.expand,
             children: [
-              // Fondo con gradiente sutil
               ColoredBox(color: surfaceHi),
               if (image != null && image.isNotEmpty)
                 CachedNetworkImage(imageUrl: image, fit: BoxFit.cover, errorWidget: (_, _, _) => _bentoFallback(fallbackIcon ?? icon, tint))
               else
                 _bentoFallback(fallbackIcon ?? icon, tint),
-              // Overlay con gradiente diagonal
               DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
@@ -295,7 +296,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                   ),
                 ),
               ),
-              // Efecto scanline horizontal sutil
               Positioned.fill(
                 child: DecoratedBox(
                   decoration: BoxDecoration(
@@ -312,70 +312,57 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                   ),
                 ),
               ),
-              // Borde holográfico animado
               Positioned.fill(
                 child: Container(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: baseColor.withValues(alpha: 0.35),
-                      width: 1.2,
-                    ),
+                    borderRadius: BorderRadius.circular(20 * s),
+                    border: Border.all(color: baseColor.withValues(alpha: 0.35), width: 1.2),
                     boxShadow: [
-                      BoxShadow(
-                        color: baseColor.withValues(alpha: 0.15),
-                        blurRadius: 20,
-                        spreadRadius: -4,
-                        offset: const Offset(0, 0),
-                      ),
+                      BoxShadow(color: baseColor.withValues(alpha: 0.15), blurRadius: 20 * s, spreadRadius: -4),
                     ],
                   ),
                 ),
               ),
-              // Esquinas decorativas HUD
               _hudCorners(baseColor),
-              // Contenido
               Positioned(
-                left: 16,
-                right: 16,
-                bottom: 14,
+                left: 16 * s,
+                right: 16 * s,
+                bottom: 14 * s,
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Row(children: [
-                      Icon(icon, size: 13, color: tint ?? accent),
-                      const SizedBox(width: 6),
+                      Icon(icon, size: 13 * s, color: tint ?? accent),
+                      SizedBox(width: 6 * s),
                       Text(eyebrow.toUpperCase(),
                           style: TextStyle(
                             color: tint ?? accent,
-                            fontSize: 10,
+                            fontSize: 10 * s,
                             fontWeight: FontWeight.w800,
                             letterSpacing: 1.8,
-                            shadows: [
-                              Shadow(color: (tint ?? accent).withValues(alpha: 0.6), blurRadius: 8),
-                            ],
+                            shadows: [Shadow(color: (tint ?? accent).withValues(alpha: 0.6), blurRadius: 8)],
                           )),
                     ]),
-                    const SizedBox(height: 6),
+                    SizedBox(height: 6 * s),
                     Text(title,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           color: Colors.white,
-                          fontSize: 18,
+                          fontSize: 18 * s,
                           fontWeight: FontWeight.w800,
                           height: 1.1,
                           letterSpacing: -0.3,
                         )),
                     if (subtitle != null && subtitle.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.only(top: 2),
+                        padding: EdgeInsets.only(top: 2 * s),
                         child: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                            style: TextStyle(color: Colors.white70, fontSize: 12 * s)),
                       ),
                     if (progress != null) ...[
-                      const SizedBox(height: 10),
+                      SizedBox(height: 10 * s),
                       ClipRRect(
                         borderRadius: BorderRadius.circular(3),
                         child: LinearProgressIndicator(
@@ -389,24 +376,21 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
                   ],
                 ),
               ),
-              // Botón play con glow
               Positioned(
-                top: 12,
-                right: 12,
+                top: 12 * s,
+                right: 12 * s,
                 child: Container(
-                  padding: const EdgeInsets.all(9),
+                  padding: EdgeInsets.all(9 * s),
                   decoration: BoxDecoration(
                     color: baseColor.withValues(alpha: 0.2),
                     shape: BoxShape.circle,
                     border: Border.all(color: baseColor.withValues(alpha: 0.6)),
-                    boxShadow: [
-                      BoxShadow(color: baseColor.withValues(alpha: 0.4), blurRadius: 12, spreadRadius: -2),
-                    ],
+                    boxShadow: [BoxShadow(color: baseColor.withValues(alpha: 0.4), blurRadius: 12 * s, spreadRadius: -2)],
                   ),
                   child: Icon(
                     icon == Icons.shuffle_rounded ? Icons.shuffle_rounded : Icons.play_arrow_rounded,
                     color: Colors.white,
-                    size: 18,
+                    size: 18 * s,
                   ),
                 ),
               ),
@@ -417,24 +401,25 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     );
   }
 
-  // Esquinas decorativas tipo HUD
   Widget _hudCorners(Color color) {
+    final s = uiScale(context);
     return Positioned.fill(
       child: Stack(
         children: [
-          Positioned(top: 6, left: 6, child: _cornerLine(color, true, true)),
-          Positioned(top: 6, right: 6, child: _cornerLine(color, true, false)),
-          Positioned(bottom: 6, left: 6, child: _cornerLine(color, false, true)),
-          Positioned(bottom: 6, right: 6, child: _cornerLine(color, false, false)),
+          Positioned(top: 6 * s, left: 6 * s, child: _cornerLine(color, true, true)),
+          Positioned(top: 6 * s, right: 6 * s, child: _cornerLine(color, true, false)),
+          Positioned(bottom: 6 * s, left: 6 * s, child: _cornerLine(color, false, true)),
+          Positioned(bottom: 6 * s, right: 6 * s, child: _cornerLine(color, false, false)),
         ],
       ),
     );
   }
 
   Widget _cornerLine(Color color, bool top, bool left) {
+    final s = uiScale(context);
     return Container(
-      width: 12.0,
-      height: 12.0,
+      width: 12.0 * s,
+      height: 12.0 * s,
       decoration: BoxDecoration(
         border: Border(
           top: top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
@@ -447,6 +432,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   }
 
   Widget _bentoFallback(IconData icon, [Color? tint]) {
+    final s = uiScale(context);
     final base = tint ?? accent;
     return DecoratedBox(
       decoration: BoxDecoration(
@@ -459,9 +445,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
           end: Alignment.bottomRight,
         ),
       ),
-      child: Center(
-        child: Icon(icon, color: Colors.white.withValues(alpha: 0.85), size: 42),
-      ),
+      child: Center(child: Icon(icon, color: Colors.white.withValues(alpha: 0.85), size: 42 * s)),
     );
   }
 
@@ -742,7 +726,7 @@ class _HomeData {
   _HomeData(this.vodCats, this.seriesCats, this.liveCats, this.newest, this.topRated);
 }
 
-// ── SPOTLIGHT HERO FUTURISTA con aurora animada ────────────────────────────
+// ── SPOTLIGHT HERO ─────────────────────────────────────────────────────────
 class _SpotlightHero extends StatefulWidget {
   final XtreamClient client;
   final Future<List<VodStream>> future;
@@ -828,10 +812,41 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
         child: child,
       );
 
-  // Phone hero
+  Widget _hudCorners(Color color) {
+    final s = uiScale(context);
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          Positioned(top: 6 * s, left: 6 * s, child: _cornerLine(color, true, true)),
+          Positioned(top: 6 * s, right: 6 * s, child: _cornerLine(color, true, false)),
+          Positioned(bottom: 6 * s, left: 6 * s, child: _cornerLine(color, false, true)),
+          Positioned(bottom: 6 * s, right: 6 * s, child: _cornerLine(color, false, false)),
+        ],
+      ),
+    );
+  }
+
+  Widget _cornerLine(Color color, bool top, bool left) {
+    final s = uiScale(context);
+    return Container(
+      width: 12.0 * s,
+      height: 12.0 * s,
+      decoration: BoxDecoration(
+        border: Border(
+          top: top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          left: left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          right: !left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          bottom: !top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+        ),
+      ),
+    );
+  }
+
+  // Phone hero (vertical)
   Widget _narrowHero(VodStream m, String poster, double rating, String year, String genre, String overview) {
+    final s = uiScale(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
+      padding: EdgeInsets.fromLTRB(20 * s, 6, 20 * s, 4),
       child: Column(
         children: [
           AnimatedSwitcher(
@@ -839,40 +854,35 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
             transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.97, end: 1.0).animate(a), child: c)),
             child: Container(
               key: ValueKey('ncard$poster'),
-              width: 152,
+              width: 152 * s,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(18 * s),
                 boxShadow: [
-                  BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 30, offset: const Offset(0, 12)),
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 34, offset: const Offset(0, 16)),
+                  BoxShadow(color: accent.withValues(alpha: 0.3), blurRadius: 30 * s, offset: Offset(0, 12 * s)),
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.5), blurRadius: 34 * s, offset: Offset(0, 16 * s)),
                 ],
               ),
               child: AspectRatio(
                 aspectRatio: 2 / 3,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(18 * s),
                   child: Stack(fit: StackFit.expand, children: [
                     ColoredBox(color: surfaceHi),
                     if (poster.isNotEmpty)
                       CachedNetworkImage(imageUrl: poster, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => const SizedBox.shrink()),
-                    // Overlay con gradiente neón
                     DecoratedBox(
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
-                          colors: [
-                            Colors.transparent,
-                            accent.withValues(alpha: 0.1),
-                            Colors.black.withValues(alpha: 0.6),
-                          ],
+                          colors: [Colors.transparent, accent.withValues(alpha: 0.1), Colors.black.withValues(alpha: 0.6)],
                           stops: const [0.0, 0.6, 1.0],
                         ),
                       ),
                     ),
                     DecoratedBox(
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(18),
+                        borderRadius: BorderRadius.circular(18 * s),
                         border: Border.all(color: accent.withValues(alpha: 0.4), width: 1.2),
                       ),
                     ),
@@ -881,54 +891,51 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
               ),
             ),
           ),
-          const SizedBox(height: 16),
-          // Label "FEATURED" con glow
+          SizedBox(height: 16 * s),
           Text('FEATURED',
               style: TextStyle(
                 color: accent,
-                fontSize: 11,
+                fontSize: 11 * s,
                 fontWeight: FontWeight.w800,
                 letterSpacing: 2.5,
-                shadows: [
-                  Shadow(color: accent.withValues(alpha: 0.6), blurRadius: 10),
-                ],
+                shadows: [Shadow(color: accent.withValues(alpha: 0.6), blurRadius: 10)],
               )),
-          const SizedBox(height: 8),
+          SizedBox(height: 8 * s),
           Text(_clean(m.name), textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: kTitle()),
-          const SizedBox(height: 12),
-          Wrap(alignment: WrapAlignment.center, spacing: 8, runSpacing: 8, children: [
+          SizedBox(height: 12 * s),
+          Wrap(alignment: WrapAlignment.center, spacing: 8 * s, runSpacing: 8 * s, children: [
             if (rating > 0)
               _chip(Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(Icons.star_rounded, color: gold, size: 14),
-                const SizedBox(width: 4),
-                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 12.5)),
+                Icon(Icons.star_rounded, color: gold, size: 14 * s),
+                SizedBox(width: 4 * s),
+                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 12.5 * s)),
               ])),
-            if (year.isNotEmpty) _chip(Text(year, style: TextStyle(color: textHi, fontWeight: FontWeight.w700, fontSize: 12.5))),
-            if (genre.isNotEmpty) _chip(Text(genre, style: TextStyle(color: muted, fontSize: 12.5))),
+            if (year.isNotEmpty) _chip(Text(year, style: TextStyle(color: textHi, fontWeight: FontWeight.w700, fontSize: 12.5 * s))),
+            if (genre.isNotEmpty) _chip(Text(genre, style: TextStyle(color: muted, fontSize: 12.5 * s))),
           ]),
           if (overview.isNotEmpty) ...[
-            const SizedBox(height: 12),
+            SizedBox(height: 12 * s),
             Text(overview, textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis, style: kBody()),
           ],
-          const SizedBox(height: 16),
+          SizedBox(height: 16 * s),
           Row(mainAxisAlignment: MainAxisAlignment.center, children: [
             PillButton(icon: Icons.play_arrow_rounded, label: 'Play', onTap: () => _play(m)),
-            const SizedBox(width: 10),
+            SizedBox(width: 10 * s),
             HoverScale(
               child: GestureDetector(
                 onTap: () => widget.onOpen(m),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+                  padding: EdgeInsets.symmetric(horizontal: 20 * s, vertical: 14 * s),
                   decoration: BoxDecoration(
                     color: surfaceHi.withValues(alpha: 0.6),
-                    borderRadius: BorderRadius.circular(30),
+                    borderRadius: BorderRadius.circular(30 * s),
                     border: Border.all(color: accent.withValues(alpha: 0.3)),
                   ),
-                  child: Icon(Icons.info_outline_rounded, color: textHi, size: 22),
+                  child: Icon(Icons.info_outline_rounded, color: textHi, size: 22 * s),
                 ),
               ),
             ),
-            const SizedBox(width: 10),
+            SizedBox(width: 10 * s),
             AnimatedBuilder(
               animation: Library.instance,
               builder: (_, __) {
@@ -936,27 +943,26 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
                 return GestureDetector(
                   onTap: () => Library.instance.toggleFav(_ref(m)),
                   child: Container(
-                    padding: const EdgeInsets.all(14),
+                    padding: EdgeInsets.all(14 * s),
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: surfaceHi.withValues(alpha: 0.6),
                       border: Border.all(color: accent.withValues(alpha: 0.3)),
                     ),
-                    child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                        color: fav ? accent : textHi, size: 22),
+                    child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? accent : textHi, size: 22 * s),
                   ),
                 );
               },
             ),
           ]),
-          const SizedBox(height: 18),
+          SizedBox(height: 18 * s),
           SizedBox(
-            height: 96,
+            height: 96 * s,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               itemCount: _items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 12),
+              separatorBuilder: (_, _) => SizedBox(width: 12 * s),
               itemBuilder: (_, i) {
                 final it = _items[i];
                 final p = _meta[it.streamId]?.poster;
@@ -972,9 +978,10 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
 
   @override
   Widget build(BuildContext context) {
+    final s = uiScale(context);
     if (_loaded && _items.isEmpty) return const SizedBox.shrink();
     if (_items.isEmpty) {
-      return SizedBox(height: 360, child: Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2)));
+      return SizedBox(height: 360 * s, child: Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2)));
     }
     final m = _items[_index];
     final t = _meta[m.streamId];
@@ -986,28 +993,25 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
 
     if (!isWide(context)) return _narrowHero(m, poster, rating, year, genre, overview);
 
-    final h = (MediaQuery.sizeOf(context).height * 0.62).clamp(540.0, 660.0);
+    // El alto ya NO se fuerza a 540 (que desbordaba en móvil landscape).
+    final h = (MediaQuery.sizeOf(context).height * 0.62).clamp(260.0, 660.0);
     return SizedBox(
       height: h,
       child: Stack(
         fit: StackFit.expand,
         children: [
-          // ── AURORA ANIMADA DE FONDO ──────────────────────────────────────
           _AuroraBackground(accent: accent),
-          // ── GRID LINES HUD ───────────────────────────────────────────────
           _HudGridLines(color: accent),
-          // ── CONTENIDO ────────────────────────────────────────────────────
           Positioned(
-            left: 64,
-            right: 40,
-            top: 44,
+            left: 64 * s,
+            right: 40 * s,
+            top: 44 * s,
             child: Align(
               alignment: Alignment.topLeft,
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // Poster con efecto holográfico
                   AnimatedSwitcher(
                     duration: const Duration(milliseconds: 450),
                     transitionBuilder: (c, a) => FadeTransition(
@@ -1016,47 +1020,40 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
                     ),
                     child: Container(
                       key: ValueKey('card$poster'),
-                      width: 208,
+                      width: 208 * s,
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(20 * s),
                         boxShadow: [
-                          BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 40, offset: const Offset(0, 20)),
-                          BoxShadow(color: Colors.black.withValues(alpha: 0.6), blurRadius: 50, offset: const Offset(0, 24)),
+                          BoxShadow(color: accent.withValues(alpha: 0.4), blurRadius: 40 * s, offset: Offset(0, 20 * s)),
+                          BoxShadow(color: Colors.black.withValues(alpha: 0.6), blurRadius: 50 * s, offset: Offset(0, 24 * s)),
                         ],
                       ),
                       child: AspectRatio(
                         aspectRatio: 2 / 3,
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(20),
+                          borderRadius: BorderRadius.circular(20 * s),
                           child: Stack(
                             fit: StackFit.expand,
                             children: [
                               ColoredBox(color: surfaceHi),
                               if (poster.isNotEmpty)
                                 CachedNetworkImage(imageUrl: poster, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => const SizedBox.shrink()),
-                              // Overlay holográfico
                               DecoratedBox(
                                 decoration: BoxDecoration(
                                   gradient: LinearGradient(
                                     begin: Alignment.topLeft,
                                     end: Alignment.bottomRight,
-                                    colors: [
-                                      Colors.transparent,
-                                      accent.withValues(alpha: 0.08),
-                                      Colors.transparent,
-                                    ],
+                                    colors: [Colors.transparent, accent.withValues(alpha: 0.08), Colors.transparent],
                                     stops: const [0.0, 0.5, 1.0],
                                   ),
                                 ),
                               ),
-                              // Borde brillante
                               DecoratedBox(
                                 decoration: BoxDecoration(
-                                  borderRadius: BorderRadius.circular(20),
+                                  borderRadius: BorderRadius.circular(20 * s),
                                   border: Border.all(color: accent.withValues(alpha: 0.5), width: 1.5),
                                 ),
                               ),
-                              // Esquinas HUD
                               _hudCorners(accent),
                             ],
                           ),
@@ -1064,96 +1061,87 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
                       ),
                     ),
                   ),
-                  const SizedBox(width: 44),
-                  // Columna de texto
+                  SizedBox(width: 44 * s),
                   Flexible(
                     child: ConstrainedBox(
-                      constraints: const BoxConstraints(maxWidth: 580),
+                      constraints: BoxConstraints(maxWidth: 580 * s),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          // Label FEATURED con glow
                           Row(children: [
                             Container(
-                              width: 8,
-                              height: 8,
+                              width: 8 * s,
+                              height: 8 * s,
                               decoration: BoxDecoration(
                                 color: accent,
                                 shape: BoxShape.circle,
-                                boxShadow: [
-                                  BoxShadow(color: accent.withValues(alpha: 0.8), blurRadius: 8),
-                                ],
+                                boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.8), blurRadius: 8)],
                               ),
                             ),
-                            const SizedBox(width: 8),
+                            SizedBox(width: 8 * s),
                             Text('FEATURED',
                                 style: TextStyle(
                                   color: accent,
-                                  fontSize: 12,
+                                  fontSize: 12 * s,
                                   fontWeight: FontWeight.w800,
                                   letterSpacing: 3,
-                                  shadows: [
-                                    Shadow(color: accent.withValues(alpha: 0.6), blurRadius: 12),
-                                  ],
+                                  shadows: [Shadow(color: accent.withValues(alpha: 0.6), blurRadius: 12)],
                                 )),
                           ]),
-                          const SizedBox(height: 12),
-                          // Título con efecto neón
+                          SizedBox(height: 12 * s),
                           Text(_clean(m.name),
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 56,
+                                fontSize: 56 * s,
                                 fontWeight: FontWeight.w300,
                                 letterSpacing: -1.0,
                                 height: 1.05,
                                 color: textHi,
-                                shadows: [
-                                  Shadow(color: accent.withValues(alpha: 0.3), blurRadius: 20, offset: const Offset(0, 0)),
-                                ],
+                                shadows: [Shadow(color: accent.withValues(alpha: 0.3), blurRadius: 20)],
                               ))
                               .animate(key: ValueKey('t${m.streamId}'))
                               .fadeIn(duration: 400.ms)
                               .slideY(begin: 0.12, end: 0),
-                          const SizedBox(height: 16),
-                          Wrap(spacing: 10, runSpacing: 8, children: [
+                          SizedBox(height: 16 * s),
+                          Wrap(spacing: 10 * s, runSpacing: 8 * s, children: [
                             if (rating > 0)
                               _chip(Row(mainAxisSize: MainAxisSize.min, children: [
-                                Icon(Icons.star_rounded, color: gold, size: 15),
-                                const SizedBox(width: 4),
-                                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 13)),
+                                Icon(Icons.star_rounded, color: gold, size: 15 * s),
+                                SizedBox(width: 4 * s),
+                                Text(rating.toStringAsFixed(1), style: TextStyle(color: gold, fontWeight: FontWeight.w800, fontSize: 13 * s)),
                               ])),
-                            if (year.isNotEmpty) _chip(Text(year, style: TextStyle(color: textHi, fontWeight: FontWeight.w700, fontSize: 13))),
-                            if (genre.isNotEmpty) _chip(Text(genre, style: TextStyle(color: muted, fontSize: 13))),
+                            if (year.isNotEmpty) _chip(Text(year, style: TextStyle(color: textHi, fontWeight: FontWeight.w700, fontSize: 13 * s))),
+                            if (genre.isNotEmpty) _chip(Text(genre, style: TextStyle(color: muted, fontSize: 13 * s))),
                           ]),
                           if (overview.isNotEmpty) ...[
-                            const SizedBox(height: 16),
+                            SizedBox(height: 16 * s),
                             Text(overview, maxLines: 2, overflow: TextOverflow.ellipsis, style: kBody()),
                           ],
-                          const SizedBox(height: 26),
+                          SizedBox(height: 26 * s),
                           Row(children: [
                             PillButton(icon: Icons.play_arrow_rounded, label: 'Play', onTap: () => _play(m)),
-                            const SizedBox(width: 12),
+                            SizedBox(width: 12 * s),
                             HoverScale(
                               child: GestureDetector(
                                 onTap: () => widget.onOpen(m),
                                 child: Container(
-                                  padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 14),
+                                  padding: EdgeInsets.symmetric(horizontal: 24 * s, vertical: 14 * s),
                                   decoration: BoxDecoration(
                                     color: surfaceHi.withValues(alpha: 0.6),
-                                    borderRadius: BorderRadius.circular(30),
+                                    borderRadius: BorderRadius.circular(30 * s),
                                     border: Border.all(color: accent.withValues(alpha: 0.3)),
                                   ),
                                   child: Row(mainAxisSize: MainAxisSize.min, children: [
-                                    Icon(Icons.info_outline_rounded, color: textHi, size: 20),
-                                    const SizedBox(width: 8),
-                                    Text('Details', style: TextStyle(color: textHi, fontWeight: FontWeight.w800, fontSize: 15)),
+                                    Icon(Icons.info_outline_rounded, color: textHi, size: 20 * s),
+                                    SizedBox(width: 8 * s),
+                                    Text('Details', style: TextStyle(color: textHi, fontWeight: FontWeight.w800, fontSize: 15 * s)),
                                   ]),
                                 ),
                               ),
                             ),
-                            const SizedBox(width: 12),
+                            SizedBox(width: 12 * s),
                             AnimatedBuilder(
                               animation: Library.instance,
                               builder: (_, __) {
@@ -1162,14 +1150,13 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
                                   child: GestureDetector(
                                     onTap: () => Library.instance.toggleFav(_ref(m)),
                                     child: Container(
-                                      padding: const EdgeInsets.all(14),
+                                      padding: EdgeInsets.all(14 * s),
                                       decoration: BoxDecoration(
                                         shape: BoxShape.circle,
                                         color: surfaceHi.withValues(alpha: 0.6),
                                         border: Border.all(color: accent.withValues(alpha: 0.3)),
                                       ),
-                                      child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                                          color: fav ? accent : textHi, size: 22),
+                                      child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? accent : textHi, size: 22 * s),
                                     ),
                                   ),
                                 );
@@ -1184,17 +1171,16 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
               ),
             ),
           ),
-          // Rail inferior
           Positioned(
-            left: 64,
-            right: 24,
-            bottom: 28,
-            height: 116,
+            left: 64 * s,
+            right: 24 * s,
+            bottom: 28 * s,
+            height: 116 * s,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
               clipBehavior: Clip.none,
               itemCount: _items.length,
-              separatorBuilder: (_, _) => const SizedBox(width: 16),
+              separatorBuilder: (_, _) => SizedBox(width: 16 * s),
               itemBuilder: (_, i) {
                 final it = _items[i];
                 final p = _meta[it.streamId]?.poster;
@@ -1207,36 +1193,9 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
       ),
     );
   }
-}  // Esquinas decorativas tipo HUD
-  Widget _hudCorners(Color color) {
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(top: 6, left: 6, child: _cornerLine(color, true, true)),
-          Positioned(top: 6, right: 6, child: _cornerLine(color, true, false)),
-          Positioned(bottom: 6, left: 6, child: _cornerLine(color, false, true)),
-          Positioned(bottom: 6, right: 6, child: _cornerLine(color, false, false)),
-        ],
-      ),
-    );
-  }
+}
 
-  Widget _cornerLine(Color color, bool top, bool left) {
-    return Container(
-      width: 12.0,
-      height: 12.0,
-      decoration: BoxDecoration(
-        border: Border(
-          top: top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
-          left: left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
-          right: !left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
-          bottom: !top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
-        ),
-      ),
-    );
-  }
-
-// ── AURORA ANIMADA DE FONDO ────────────────────────────────────────────────
+// ── AURORA ANIMADA ─────────────────────────────────────────────────────────
 class _AuroraBackground extends StatefulWidget {
   final Color accent;
   const _AuroraBackground({required this.accent});
@@ -1261,6 +1220,7 @@ class _AuroraBackgroundState extends State<_AuroraBackground> with SingleTickerP
 
   @override
   Widget build(BuildContext context) {
+    final s = uiScale(context);
     return AnimatedBuilder(
       animation: _ctrl,
       builder: (context, _) {
@@ -1268,13 +1228,12 @@ class _AuroraBackgroundState extends State<_AuroraBackground> with SingleTickerP
         return Positioned.fill(
           child: Stack(
             children: [
-              // Blob 1 - accent principal
               Positioned(
-                left: -100 + 200 * math.sin(t * 2 * math.pi),
-                top: -100 + 150 * math.cos(t * 2 * math.pi * 0.7),
+                left: -100 * s + 200 * s * math.sin(t * 2 * math.pi),
+                top: -100 * s + 150 * s * math.cos(t * 2 * math.pi * 0.7),
                 child: Container(
-                  width: 500,
-                  height: 500,
+                  width: 500 * s,
+                  height: 500 * s,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
@@ -1287,38 +1246,30 @@ class _AuroraBackgroundState extends State<_AuroraBackground> with SingleTickerP
                   ),
                 ),
               ),
-              // Blob 2 - complementario
               Positioned(
-                right: -150 + 180 * math.cos(t * 2 * math.pi * 1.3),
-                bottom: -150 + 120 * math.sin(t * 2 * math.pi * 0.9),
+                right: -150 * s + 180 * s * math.cos(t * 2 * math.pi * 1.3),
+                bottom: -150 * s + 120 * s * math.sin(t * 2 * math.pi * 0.9),
                 child: Container(
-                  width: 450,
-                  height: 450,
+                  width: 450 * s,
+                  height: 450 * s,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
-                      colors: [
-                        widget.accent.withValues(alpha: 0.1),
-                        Colors.transparent,
-                      ],
+                      colors: [widget.accent.withValues(alpha: 0.1), Colors.transparent],
                     ),
                   ),
                 ),
               ),
-              // Blob 3 - centro
               Positioned(
-                left: 200 + 100 * math.sin(t * 2 * math.pi * 0.5),
-                top: 100 + 80 * math.cos(t * 2 * math.pi * 0.6),
+                left: 200 * s + 100 * s * math.sin(t * 2 * math.pi * 0.5),
+                top: 100 * s + 80 * s * math.cos(t * 2 * math.pi * 0.6),
                 child: Container(
-                  width: 350,
-                  height: 350,
+                  width: 350 * s,
+                  height: 350 * s,
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     gradient: RadialGradient(
-                      colors: [
-                        widget.accent.withValues(alpha: 0.08),
-                        Colors.transparent,
-                      ],
+                      colors: [widget.accent.withValues(alpha: 0.08), Colors.transparent],
                     ),
                   ),
                 ),
@@ -1338,9 +1289,10 @@ class _HudGridLines extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = uiScale(context);
     return Positioned.fill(
       child: CustomPaint(
-        painter: _GridPainter(color: color.withValues(alpha: 0.04)),
+        painter: _GridPainter(color: color.withValues(alpha: 0.04), scale: s),
       ),
     );
   }
@@ -1348,17 +1300,18 @@ class _HudGridLines extends StatelessWidget {
 
 class _GridPainter extends CustomPainter {
   final Color color;
-  _GridPainter({required this.color});
+  final double scale;
+  _GridPainter({required this.color, required this.scale});
 
   @override
   void paint(Canvas canvas, Size size) {
     final paint = Paint()..color = color;
-    // Líneas horizontales cada 60px
-    for (double y = 0; y < size.height; y += 60) {
+    final stepH = 60 * scale;
+    final stepV = 80 * scale;
+    for (double y = 0; y < size.height; y += stepH) {
       canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
     }
-    // Líneas verticales cada 80px
-    for (double x = 0; x < size.width; x += 80) {
+    for (double x = 0; x < size.width; x += stepV) {
       canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
     }
   }
@@ -1367,7 +1320,7 @@ class _GridPainter extends CustomPainter {
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
 
-// ── RAIL THUMB FUTURISTA ───────────────────────────────────────────────────
+// ── RAIL THUMB ─────────────────────────────────────────────────────────────
 class _RailThumb extends StatelessWidget {
   final String image;
   final bool selected;
@@ -1376,6 +1329,7 @@ class _RailThumb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = uiScale(context);
     return FocusableTap(
       onTap: onTap,
       builder: (context, active) {
@@ -1391,18 +1345,14 @@ class _RailThumb extends StatelessWidget {
               aspectRatio: 2 / 3,
               child: Container(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(14 * s),
                   border: Border.all(
                     color: selected ? accent : Colors.white.withValues(alpha: 0.22),
                     width: selected ? 2 : 1,
                   ),
                   boxShadow: selected
-                      ? [
-                          BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 24, spreadRadius: -2, offset: const Offset(0, 8)),
-                        ]
-                      : [
-                          BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 12, offset: const Offset(0, 5)),
-                        ],
+                      ? [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 24 * s, spreadRadius: -2, offset: Offset(0, 8 * s))]
+                      : [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 12 * s, offset: Offset(0, 5 * s))],
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: Stack(
@@ -1412,17 +1362,13 @@ class _RailThumb extends StatelessWidget {
                       CachedNetworkImage(imageUrl: image, fit: BoxFit.cover, filterQuality: FilterQuality.high, errorWidget: (_, _, _) => ColoredBox(color: surfaceHi))
                     else
                       ColoredBox(color: surfaceHi),
-                    // Overlay con gradiente sutil
                     if (selected)
                       DecoratedBox(
                         decoration: BoxDecoration(
                           gradient: LinearGradient(
                             begin: Alignment.topLeft,
                             end: Alignment.bottomRight,
-                            colors: [
-                              Colors.transparent,
-                              accent.withValues(alpha: 0.1),
-                            ],
+                            colors: [Colors.transparent, accent.withValues(alpha: 0.1)],
                           ),
                         ),
                       ),
@@ -1445,16 +1391,17 @@ class _ContinueCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = uiScale(context);
     return GestureDetector(
       onTap: onTap,
       child: SizedBox(
-        width: 240,
+        width: 240 * s,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             ClipRRect(
-              borderRadius: BorderRadius.circular(14),
+              borderRadius: BorderRadius.circular(14 * s),
               child: AspectRatio(
                 aspectRatio: 16 / 9,
                 child: Stack(
@@ -1475,14 +1422,14 @@ class _ContinueCard extends StatelessWidget {
                     ),
                     Center(
                       child: Container(
-                        width: 46,
-                        height: 46,
+                        width: 46 * s,
+                        height: 46 * s,
                         decoration: BoxDecoration(
                           color: Colors.black.withValues(alpha: 0.5),
                           shape: BoxShape.circle,
                           border: Border.all(color: Colors.white24),
                         ),
-                        child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 26),
+                        child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 26 * s),
                       ),
                     ),
                     Positioned(
@@ -1500,12 +1447,12 @@ class _ContinueCard extends StatelessWidget {
                 ),
               ),
             ),
-            const SizedBox(height: 8),
+            SizedBox(height: 8 * s),
             Text(
               progress.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+              style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13 * s),
             ),
           ],
         ),
@@ -1514,7 +1461,7 @@ class _ContinueCard extends StatelessWidget {
   }
 }
 
-// ── SHELF FUTURISTA ────────────────────────────────────────────────────────
+// ── SHELF ──────────────────────────────────────────────────────────────────
 class _Shelf extends StatelessWidget {
   final String title;
   final Future<List<HItem>> future;
@@ -1524,69 +1471,70 @@ class _Shelf extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = uiScale(context);
     return FutureBuilder<List<HItem>>(
       future: future,
       builder: (context, snap) {
         final items = snap.data ?? [];
         if (snap.connectionState == ConnectionState.done && items.isEmpty) return const SizedBox.shrink();
-        final h = posterShelfHeight(live: live);
+        final h = posterShelfHeight(live: live) * s;
+        final pw = kPosterW * s;
         return Padding(
-          padding: const EdgeInsets.only(top: 24),
+          padding: EdgeInsets.only(top: 24 * s),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header futurista con línea decorativa
               Row(
                 children: [
                   Container(
-                    width: 3,
-                    height: 20,
+                    width: 3 * s,
+                    height: 20 * s,
                     decoration: BoxDecoration(
                       color: accent,
                       borderRadius: BorderRadius.circular(2),
-                      boxShadow: [
-                        BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 6),
-                      ],
+                      boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 6)],
                     ),
                   ),
-                  const SizedBox(width: 10),
-                  Text(title.toUpperCase(),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: 1.6,
-                        color: muted,
-                        shadows: [
-                          Shadow(color: accent.withValues(alpha: 0.2), blurRadius: 4),
-                        ],
-                      )),
+                  SizedBox(width: 10 * s),
+                  Flexible(
+                    child: Text(title.toUpperCase(),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 12.5 * s,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.6,
+                          color: muted,
+                          shadows: [Shadow(color: accent.withValues(alpha: 0.2), blurRadius: 4)],
+                        )),
+                  ),
                   const Spacer(),
                   if (onMore != null)
                     GestureDetector(
                       onTap: onMore,
                       child: Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Text('SEE ALL',
-                              style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w700, letterSpacing: 1)),
-                          const SizedBox(width: 4),
-                          Icon(Icons.arrow_forward_rounded, color: accent, size: 14),
+                          Text('SEE ALL', style: TextStyle(color: accent, fontSize: 11 * s, fontWeight: FontWeight.w700, letterSpacing: 1)),
+                          SizedBox(width: 4 * s),
+                          Icon(Icons.arrow_forward_rounded, color: accent, size: 14 * s),
                         ],
                       ),
                     ),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12 * s),
               SizedBox(
                 height: h,
                 child: items.isEmpty
                     ? Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2))
                     : ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        padding: EdgeInsets.symmetric(horizontal: 16 * s),
                         itemCount: items.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 14),
+                        separatorBuilder: (_, _) => SizedBox(width: 14 * s),
                         itemBuilder: (_, i) => SizedBox(
-                          width: kPosterW,
+                          width: pw,
                           child: live
                               ? ChannelCard(name: items[i].name, logo: items[i].image, index: i, onTap: items[i].onTap)
                               : PosterCard(
@@ -1608,7 +1556,7 @@ class _Shelf extends StatelessWidget {
   }
 }
 
-// ── RECENT CARD FUTURISTA ──────────────────────────────────────────────────
+// ── RECENT CARD ────────────────────────────────────────────────────────────
 class _RecentCard extends StatelessWidget {
   final MediaRef item;
   final int index;
@@ -1617,15 +1565,16 @@ class _RecentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = uiScale(context);
     final live = item.isLive;
     return SizedBox(
-      width: kPosterW,
+      width: kPosterW * s,
       child: FocusableTap(
         onTap: onTap,
         builder: (context, active) => AspectRatio(
           aspectRatio: 2 / 3,
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(16 * s),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -1635,7 +1584,7 @@ class _RecentCard extends StatelessWidget {
                 if (item.image.isNotEmpty)
                   live
                       ? Padding(
-                          padding: const EdgeInsets.fromLTRB(18, 20, 18, 46),
+                          padding: EdgeInsets.fromLTRB(18 * s, 20 * s, 18 * s, 46 * s),
                           child: CachedNetworkImage(imageUrl: item.image, fit: BoxFit.contain, errorWidget: (_, _, _) => const SizedBox.shrink()),
                         )
                       : CachedNetworkImage(imageUrl: item.image, fit: BoxFit.cover, errorWidget: (_, _, _) => const SizedBox.shrink()),
@@ -1651,32 +1600,30 @@ class _RecentCard extends StatelessWidget {
                 ),
                 if (live)
                   Positioned(
-                    top: 8,
-                    left: 8,
+                    top: 8 * s,
+                    left: 8 * s,
                     child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                      padding: EdgeInsets.symmetric(horizontal: 7 * s, vertical: 3 * s),
                       decoration: BoxDecoration(
                         color: const Color(0xFFFF3B41),
                         borderRadius: BorderRadius.circular(6),
-                        boxShadow: [
-                          BoxShadow(color: const Color(0xFFFF3B41).withValues(alpha: 0.5), blurRadius: 8),
-                        ],
+                        boxShadow: [BoxShadow(color: const Color(0xFFFF3B41).withValues(alpha: 0.5), blurRadius: 8)],
                       ),
-                      child: const Row(mainAxisSize: MainAxisSize.min, children: [
-                        Icon(Icons.circle, color: Colors.white, size: 6),
-                        SizedBox(width: 4),
-                        Text('LIVE', style: TextStyle(color: Colors.white, fontSize: 9.5, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
+                      child: Row(mainAxisSize: MainAxisSize.min, children: [
+                        const Icon(Icons.circle, color: Colors.white, size: 6),
+                        SizedBox(width: 4 * s),
+                        Text('LIVE', style: TextStyle(color: Colors.white, fontSize: 9.5 * s, fontWeight: FontWeight.w900, letterSpacing: 0.5)),
                       ]),
                     ),
                   ),
                 Positioned(
-                  left: 11,
-                  right: 11,
-                  bottom: 10,
+                  left: 11 * s,
+                  right: 11 * s,
+                  bottom: 10 * s,
                   child: Text(item.name,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w700, height: 1.15)),
+                      style: TextStyle(color: Colors.white, fontSize: 13 * s, fontWeight: FontWeight.w700, height: 1.15)),
                 ),
                 AnimatedOpacity(
                   opacity: active ? 1 : 0,
@@ -1685,22 +1632,20 @@ class _RecentCard extends StatelessWidget {
                     color: Colors.black.withValues(alpha: 0.32),
                     child: Center(
                       child: Container(
-                        padding: const EdgeInsets.all(11),
+                        padding: EdgeInsets.all(11 * s),
                         decoration: BoxDecoration(
                           color: accent,
                           shape: BoxShape.circle,
-                          boxShadow: [
-                            BoxShadow(color: accent.withValues(alpha: 0.6), blurRadius: 16),
-                          ],
+                          boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.6), blurRadius: 16 * s)],
                         ),
-                        child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 26),
+                        child: Icon(Icons.play_arrow_rounded, color: Colors.white, size: 26 * s),
                       ),
                     ),
                   ),
                 ),
                 DecoratedBox(
                   decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(16),
+                    borderRadius: BorderRadius.circular(16 * s),
                     border: Border.all(color: accent.withValues(alpha: 0.2), width: 1),
                   ),
                 ),
@@ -1716,60 +1661,56 @@ class _RecentCard extends StatelessWidget {
   }
 }
 
-// ── TOP 10 SHELF FUTURISTA ─────────────────────────────────────────────────
+// ── TOP 10 SHELF ───────────────────────────────────────────────────────────
 class _TopTenShelf extends StatelessWidget {
   final Future<List<VodStream>> future;
   final void Function(VodStream) onTap;
   const _TopTenShelf({required this.future, required this.onTap});
   @override
   Widget build(BuildContext context) {
+    final s = uiScale(context);
     return FutureBuilder<List<VodStream>>(
       future: future,
       builder: (context, snap) {
         final items = snap.data ?? const <VodStream>[];
         if (snap.connectionState == ConnectionState.done && items.isEmpty) return const SizedBox.shrink();
         return Padding(
-          padding: const EdgeInsets.only(top: 26),
+          padding: EdgeInsets.only(top: 26 * s),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              // Header futurista
               Row(
                 children: [
                   Container(
-                    width: 3,
-                    height: 20,
+                    width: 3 * s,
+                    height: 20 * s,
                     decoration: BoxDecoration(
                       color: accent,
                       borderRadius: BorderRadius.circular(2),
-                      boxShadow: [
-                        BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 6),
-                      ],
+                      boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.5), blurRadius: 6)],
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: 10 * s),
                   Text('TOP 10 THIS WEEK',
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: 12.5 * s,
                         fontWeight: FontWeight.w800,
                         letterSpacing: 1.6,
                         color: muted,
-                        shadows: [
-                          Shadow(color: accent.withValues(alpha: 0.2), blurRadius: 4),
-                        ],
+                        shadows: [Shadow(color: accent.withValues(alpha: 0.2), blurRadius: 4)],
                       )),
                 ],
               ),
-              const SizedBox(height: 12),
+              SizedBox(height: 12 * s),
               SizedBox(
-                height: 196,
+                height: 196 * s,
                 child: items.isEmpty
                     ? Center(child: CircularProgressIndicator(color: accent, strokeWidth: 2))
                     : ListView.separated(
                         scrollDirection: Axis.horizontal,
-                        padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                        padding: EdgeInsets.fromLTRB(20 * s, 0, 20 * s, 0),
                         itemCount: items.length,
-                        separatorBuilder: (_, _) => const SizedBox(width: 8),
+                        separatorBuilder: (_, _) => SizedBox(width: 8 * s),
                         itemBuilder: (_, i) => _TopTenCard(rank: i + 1, movie: items[i], onTap: () => onTap(items[i])),
                       ),
               ),
@@ -1789,25 +1730,26 @@ class _TopTenCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const posterW = 118.0;
+    final s = uiScale(context);
+    final posterW = 118.0 * s;
     final wide = rank == 10;
     final numberStyle = TextStyle(
-      fontSize: 150,
+      fontSize: 150 * s,
       height: 0.86,
       fontWeight: FontWeight.w900,
-      letterSpacing: wide ? -14 : -4,
+      letterSpacing: (wide ? -14 : -4) * s,
     );
     return HoverScale(
       child: GestureDetector(
         onTap: onTap,
         child: SizedBox(
-          width: wide ? 178 : 158,
+          width: (wide ? 178 : 158) * s,
           child: Stack(
             clipBehavior: Clip.none,
             children: [
               Positioned(
-                left: -6,
-                bottom: 2,
+                left: -6 * s,
+                bottom: 2 * s,
                 child: Stack(
                   children: [
                     Text('$rank', style: numberStyle.copyWith(color: textHi.withValues(alpha: 0.06))),
@@ -1823,10 +1765,10 @@ class _TopTenCard extends StatelessWidget {
               ),
               Positioned(
                 right: 0,
-                top: 8,
+                top: 8 * s,
                 width: posterW,
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
+                  borderRadius: BorderRadius.circular(14 * s),
                   child: AspectRatio(
                     aspectRatio: 2 / 3,
                     child: Stack(
@@ -1837,7 +1779,7 @@ class _TopTenCard extends StatelessWidget {
                           CachedNetworkImage(imageUrl: movie.icon, fit: BoxFit.cover, errorWidget: (_, _, _) => ColoredBox(color: surfaceHi)),
                         DecoratedBox(
                           decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(14),
+                            borderRadius: BorderRadius.circular(14 * s),
                             border: Border.all(color: accent.withValues(alpha: 0.3), width: 1),
                           ),
                         ),
