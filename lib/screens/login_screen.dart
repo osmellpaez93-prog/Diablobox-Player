@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import '../models.dart';
 import '../store.dart';
 import '../widgets.dart';
+import '../widgets/pairing_qr_card.dart';
 import '../theme.dart';
 import '../xtream.dart';
 import '../services/pairing_service.dart';
@@ -26,7 +27,9 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    Store.savedProfiles().then((p) => setState(() => _profiles = p));
+    Store.savedProfiles().then((p) {
+      if (mounted) setState(() => _profiles = p);
+    });
   }
 
   @override
@@ -133,9 +136,27 @@ class _LoginScreenState extends State<LoginScreen> {
     if (creds != null) _connect(creds);
   }
 
-  // ─── EMPAREJAMIENTO: Recibir (TV) ────────────────────────────────────────
-  void _showReceiveDialog() {
-    showDialog(context: context, builder: (_) => const _ReceivePairingDialog());
+  // ─── EMPAREJAMIENTO: Recibir (TV/PC) ─────────────────────────────────────
+  // El diálogo devuelve las credenciales recibidas (Map) al cerrarse. ANTES se
+  // ignoraba ese resultado, por eso las credenciales llegaban pero la app no
+  // hacía nada con ellas.
+  Future<void> _showReceiveDialog() async {
+    final received = await showDialog<Map<String, String>>(
+      context: context,
+      builder: (_) => const _ReceivePairingDialog(),
+    );
+    if (received == null || !mounted) return;
+
+    final c = XtreamCredentials(
+      baseUrl: normalizeBaseUrl(received['baseUrl'] ?? ''),
+      username: received['username'] ?? '',
+      password: received['password'] ?? '',
+    );
+    // Rellena el formulario (por si falla el login y el usuario quiere revisar)
+    _url.text = c.baseUrl;
+    _user.text = c.username;
+    _pass.text = c.password;
+    _connect(c);
   }
 
   // ─── EMPAREJAMIENTO: Enviar (Teléfono) ───────────────────────────────────
@@ -291,7 +312,9 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 }
 
-// ─── Diálogo: Recibir credenciales (TV) ────────────────────────────────────
+// ─── Diálogo: Recibir credenciales (TV/PC) ─────────────────────────────────
+// Devuelve (Navigator.pop) un Map<String,String> con baseUrl/username/password
+// cuando el móvil envía las credenciales, o null si se cancela.
 class _ReceivePairingDialog extends StatefulWidget {
   const _ReceivePairingDialog();
   @override
@@ -322,12 +345,14 @@ class _ReceivePairingDialogState extends State<_ReceivePairingDialog> {
         _pin = info.pin;
         _starting = false;
       });
-      _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _check());
+      _pollTimer = Timer.periodic(const Duration(seconds: 1), (_) => _check());
     } catch (e) {
-      if (mounted) setState(() {
-        _starting = false;
-        _error = 'No se pudo iniciar: $e';
-      });
+      if (mounted) {
+        setState(() {
+          _starting = false;
+          _error = 'No se pudo iniciar: $e';
+        });
+      }
     }
   }
 
@@ -335,9 +360,9 @@ class _ReceivePairingDialogState extends State<_ReceivePairingDialog> {
     final creds = PairingService.instance.getReceivedCredentials();
     if (creds != null && mounted) {
       _pollTimer?.cancel();
+      PairingService.instance.clearCredentials();
       PairingService.instance.stopServer();
-      // Llama al onLogin del padre con las credenciales recibidas
-      // Necesitamos acceder al widget padre, así que cerramos y el padre las procesa
+      // El padre (_showReceiveDialog) recibe el Map y hace el login.
       Navigator.pop(context, creds);
     }
   }
@@ -362,40 +387,29 @@ class _ReceivePairingDialogState extends State<_ReceivePairingDialog> {
                   child: Text(_error!, style: const TextStyle(color: Color(0xFFFF8FA3))),
                 )
               : SizedBox(
-                  width: 320,
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text('En tu teléfono, abre DiabloBox y pulsa "Enviar".',
-                          style: TextStyle(fontSize: 13)),
-                      const SizedBox(height: 16),
-                      _infoRow('IP', _ip!),
-                      _infoRow('Puerto', _port.toString()),
-                      const SizedBox(height: 12),
-                      Container(
-                        width: double.infinity,
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: surfaceHi.withValues(alpha: 0.5),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: accent.withValues(alpha: 0.4)),
+                  width: 340,
+                  child: SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PairingQrCard(
+                          ip: _ip!,
+                          port: _port!,
+                          pin: _pin!,
+                          alternatives: PairingService.instance.candidateIps,
+                          qrSize: 180,
                         ),
-                        child: Center(
-                          child: Text(_pin!,
-                              style: TextStyle(
-                                  fontSize: 32, fontWeight: FontWeight.w900, letterSpacing: 6, color: accent)),
+                        const SizedBox(height: 12),
+                        Text(
+                          'Desde la app del móvil: pulsa "Enviar" e introduce\nIP $_ip · Puerto $_port · PIN $_pin',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(fontSize: 12, color: muted),
                         ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Text('Introduce este PIN en tu teléfono.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 12, color: Colors.white54)),
-                      const SizedBox(height: 8),
-                      Text('Expira en 5 minutos.',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(fontSize: 11, color: subtle)),
-                    ],
+                        const SizedBox(height: 6),
+                        Text('Expira en 5 minutos.',
+                            textAlign: TextAlign.center, style: TextStyle(fontSize: 11, color: subtle)),
+                      ],
+                    ),
                   ),
                 ),
       actions: [
@@ -403,14 +417,6 @@ class _ReceivePairingDialogState extends State<_ReceivePairingDialog> {
       ],
     );
   }
-
-  Widget _infoRow(String label, String value) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        child: Row(children: [
-          Text('$label: ', style: const TextStyle(fontWeight: FontWeight.w700)),
-          Expanded(child: SelectableText(value, style: const TextStyle(fontFamily: 'monospace', fontSize: 13))),
-        ]),
-      );
 }
 
 // ─── Diálogo: Enviar credenciales (Teléfono) ───────────────────────────────
