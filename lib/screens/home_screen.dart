@@ -67,8 +67,8 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
   }
 
   void _onRefresh() {
-    if (mounted) setState(() => _future = _loadHome());
-  }
+  if (mounted) setState(() { _future = _loadHome(); });
+}
 
   Future<void> _pullRefresh() async {
     refreshContent();
