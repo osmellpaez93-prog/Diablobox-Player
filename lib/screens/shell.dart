@@ -169,7 +169,9 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
-// Constantes base (PC)
+// Constantes base: valores que se obtienen cuando la altura de pantalla
+// es igual a _railRefH. Para otras alturas se escalan proporcionalmente.
+const double _railRefH = 800;
 const double _railCollapsed = 76;
 const double _railExpanded = 250;
 const double _railItemH = 52;
@@ -214,12 +216,16 @@ class _Sidebar extends StatefulWidget {
 class _SidebarState extends State<_Sidebar> {
   bool _open = false;
 
-  // Getters adaptativos: en móvil landscape (altura < 700) se reducen los tamaños.
+  // Getters proporcionales: escalan con la altura de pantalla respecto a una
+  // altura de referencia (_railRefH) y se limitan con clamp() para que nunca
+  // queden ridículamente pequeños (móvil landscape) ni enormes (TV / 4K).
   // El borde derecho se pinta con foregroundDecoration, así que NO ocupa espacio
   // y el contenido dispone del ancho completo.
-  double get _collapsedW => MediaQuery.sizeOf(context).height >= 700 ? _railCollapsed : 56;
-  double get _expandedW => MediaQuery.sizeOf(context).height >= 700 ? _railExpanded : 180;
-  double get _itemH => MediaQuery.sizeOf(context).height >= 700 ? _railItemH : 44;
+  double get _h => MediaQuery.sizeOf(context).height;
+
+  double get _collapsedW => (_h * _railCollapsed / _railRefH).clamp(56.0, 96.0).toDouble();
+  double get _expandedW => (_h * _railExpanded / _railRefH).clamp(180.0, 320.0).toDouble();
+  double get _itemH => (_h * _railItemH / _railRefH).clamp(44.0, 64.0).toDouble();
 
   double? _pillTop(int page) {
     double y = 0;

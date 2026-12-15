@@ -21,11 +21,24 @@ class GuideScreen extends StatefulWidget {
 }
 
 class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClientMixin {
-  static const double _rowH = 64;
-  static const double _headH = 40;
-  static const double _sideW = 232;
-  static const double _chanW = 200;
-  static const double _pxMin = 2.2;
+  // ─── Tamaños proporcionales ────────────────────────────────────────────
+  // Todo escala con la altura de pantalla respecto a 800 px (valor 1.0) y se
+  // limita con clamp(): ni diminuto en móvil landscape ni gigante en TV/4K.
+  double get _scale => (MediaQuery.sizeOf(context).height / 800).clamp(0.72, 1.25).toDouble();
+  double get _rowH => 64 * _scale;
+  double get _headH => 40 * _scale;
+  double get _sideW => 232 * _scale;
+  double get _chanW => 200 * _scale;
+  double get _pxMin => 2.2 * _scale;
+  double get _topZoneH => 232 * _scale;
+  double get _logoSize => 120 * _scale;
+
+  // Fuentes (a escala 1.0 equivalen a los valores originales 12.5 y 15)
+  double get _fontSize => (12.5 * _scale).clamp(10.0, 15.0).toDouble();
+  double get _titleFontSize => (15 * _scale).clamp(11.0, 18.0).toDouble();
+  // Equivalentes escalados de los 11.5 y 10 originales (celdas y bloques EPG)
+  double get _smallFont => (_fontSize * 0.92).clamp(8.5, 11.5).toDouble();
+  double get _tinyFont => (_fontSize * 0.8).clamp(8.0, 10.0).toDouble();
 
   List<Category> _cats = [];
   String? _cat;
@@ -130,7 +143,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         epg: () => EpgCache.instance.nowNext(widget.client, s.streamId));
   }
 
-    void _play(List<LiveStream> all, int index) {
+  void _play(List<LiveStream> all, int index) {
     final pc = PlaybackController.instance;
     // Si ya está reproduciendo ESTE canal en preview → segundo click = pantalla completa
     final alreadyPlaying = pc.hasMedia &&
@@ -226,7 +239,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
             hasError ? 'ERROR' : isRec ? 'GRABANDO...' : 'REC',
             style: TextStyle(
               color: hasError ? Colors.redAccent : isRec ? Colors.redAccent : accent,
-              fontSize: 11,
+              fontSize: (_fontSize * 0.88).clamp(8.0, 11.0),
               fontWeight: FontWeight.w800,
               letterSpacing: 0.5,
             ),
@@ -300,7 +313,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
           Padding(
             padding: const EdgeInsets.fromLTRB(14, 12, 14, 8),
             child: Row(children: [
-              const Text('Categories', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800)),
+              Text('Categories', style: TextStyle(fontSize: _titleFontSize, fontWeight: FontWeight.w800)),
               const Spacer(),
               Text('${_cats.length}', style: TextStyle(color: subtle, fontSize: 12, fontWeight: FontWeight.w700)),
             ]),
@@ -309,7 +322,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
             padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
             child: TextField(
               onChanged: (v) => setState(() => _catQuery = v),
-              style: const TextStyle(fontSize: 12.5),
+              style: TextStyle(fontSize: _fontSize),
               decoration: _searchDec('Search categories'),
             ),
           ),
@@ -350,7 +363,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         child: Text(name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: 12.5, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? accent : null)),
+            style: TextStyle(fontSize: _fontSize, fontWeight: sel ? FontWeight.w800 : FontWeight.w600, color: sel ? accent : null)),
       ),
     );
   }
@@ -358,7 +371,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
   InputDecoration _searchDec(String hint) => InputDecoration(
         isDense: true,
         hintText: hint,
-        hintStyle: TextStyle(color: subtle, fontSize: 12.5),
+        hintStyle: TextStyle(color: subtle, fontSize: _fontSize),
         prefixIcon: Icon(Icons.search_rounded, size: 16, color: muted),
         filled: true,
         fillColor: surfaceHi.withValues(alpha: 0.7),
@@ -370,7 +383,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
       );
 
   Widget _topZone() => SizedBox(
-        height: 232,
+        height: _topZoneH,
         child: Row(
           children: [
             Expanded(flex: 3, child: _preview()),
@@ -382,7 +395,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
 
   // Preview: muestra el Video real cuando hay media reproduciéndose
   // (el PlayerHost está minimizado y no renderiza su propio Video).
-    Widget _preview() {
+  Widget _preview() {
     final s = _selected;
     return Container(
       color: surfaceHi.withValues(alpha: 0.35),
@@ -450,7 +463,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
           return s == null
               ? Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text('Nothing is playing', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    Text('Nothing is playing', style: TextStyle(fontWeight: FontWeight.w800, fontSize: _titleFontSize)),
                     const SizedBox(height: 6),
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -463,10 +476,14 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
                   child: s.icon.isNotEmpty
                       ? ClipRRect(
                           borderRadius: BorderRadius.circular(16),
-                          child: CachedNetworkImage(imageUrl: s.icon, width: 120, height: 120, fit: BoxFit.contain,
-                              errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, size: 64, color: subtle)),
+                          child: CachedNetworkImage(
+                              imageUrl: s.icon,
+                              width: _logoSize,
+                              height: _logoSize,
+                              fit: BoxFit.contain,
+                              errorWidget: (_, _, _) => Icon(Icons.live_tv_rounded, size: _logoSize * 0.53, color: subtle)),
                         )
-                      : Icon(Icons.live_tv_rounded, size: 64, color: subtle),
+                      : Icon(Icons.live_tv_rounded, size: _logoSize * 0.53, color: subtle),
                 );
         },
       ),
@@ -479,12 +496,15 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
       return Padding(
         padding: const EdgeInsets.all(18),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('PROGRAM', style: TextStyle(color: accent, fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+          Text('PROGRAM',
+              style: TextStyle(
+                  color: accent, fontSize: (_fontSize * 0.88).clamp(8.0, 11.0), fontWeight: FontWeight.w800, letterSpacing: 1.2)),
           const SizedBox(height: 8),
-          Text('No channel selected', style: TextStyle(color: subtle, fontSize: 13)),
+          Text('No channel selected', style: TextStyle(color: subtle, fontSize: (_titleFontSize * 0.87).clamp(9.0, 13.0))),
         ]),
       );
     }
+    final logoBox = 44 * _scale;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
@@ -494,8 +514,8 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
             ClipRRect(
               borderRadius: BorderRadius.circular(10),
               child: Container(
-                width: 44,
-                height: 44,
+                width: logoBox,
+                height: logoBox,
                 color: surfaceHi,
                 padding: const EdgeInsets.all(5),
                 child: s.icon.isNotEmpty
@@ -508,10 +528,10 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Text(s.name, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: _titleFontSize)),
                 const SizedBox(height: 2),
                 Text(_catName, maxLines: 1, overflow: TextOverflow.ellipsis,
-                    style: TextStyle(color: subtle, fontSize: 11.5)),
+                    style: TextStyle(color: subtle, fontSize: _smallFont)),
               ]),
             ),
             if (s.hasArchive) Icon(Icons.history_rounded, size: 15, color: subtle),
@@ -519,7 +539,9 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
             _recButton(s),
           ]),
           const SizedBox(height: 10),
-          Text('PROGRAM', style: TextStyle(color: accent, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+          Text('PROGRAM',
+              style: TextStyle(
+                  color: accent, fontSize: (_fontSize * 0.84).clamp(8.0, 10.5), fontWeight: FontWeight.w800, letterSpacing: 1.2)),
           const SizedBox(height: 6),
           Expanded(
             child: FutureBuilder<List<EpgEntry>>(
@@ -532,7 +554,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
                 return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('LIVE: ${now?.title ?? 'No program details available'}',
                       maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w700)),
+                      style: TextStyle(fontSize: (_titleFontSize * 0.97).clamp(10.0, 14.5), fontWeight: FontWeight.w700)),
                   const SizedBox(height: 8),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(2),
@@ -544,12 +566,16 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
                   ),
                   const SizedBox(height: 10),
                   Text('COMING UP TODAY',
-                      style: TextStyle(color: subtle, fontSize: 10.5, fontWeight: FontWeight.w800, letterSpacing: 1.2)),
+                      style: TextStyle(
+                          color: subtle,
+                          fontSize: (_fontSize * 0.84).clamp(8.0, 10.5),
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 1.2)),
                   const SizedBox(height: 6),
                   Expanded(
                     child: Text(next?.title ?? 'No upcoming program',
                         maxLines: 3, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: muted, fontSize: 12.5)),
+                        style: TextStyle(color: muted, fontSize: _fontSize)),
                   ),
                 ]);
               },
@@ -569,7 +595,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         Expanded(
           child: SizedBox(height: 34, child: TextField(
             onChanged: (v) => setState(() => _chanQuery = v),
-            style: const TextStyle(fontSize: 12.5),
+            style: TextStyle(fontSize: _fontSize),
             decoration: _searchDec('Search channels'),
           )),
         ),
@@ -590,7 +616,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
           value: _hours,
           dropdownColor: surface,
           underline: const SizedBox.shrink(),
-          style: TextStyle(color: muted, fontSize: 12.5, fontWeight: FontWeight.w700),
+          style: TextStyle(color: muted, fontSize: _fontSize, fontWeight: FontWeight.w700),
           items: const [4, 8, 12].map((h) => DropdownMenuItem(value: h, child: Text('${h}h'))).toList(),
           onChanged: (v) {
             setState(() => _hours = v ?? 8);
@@ -650,7 +676,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
                         height: _headH,
                         child: Center(
                             child: Text('Channels · ${chans.length}',
-                                style: TextStyle(color: subtle, fontSize: 11.5, fontWeight: FontWeight.w800)))),
+                                style: TextStyle(color: subtle, fontSize: _smallFont, fontWeight: FontWeight.w800)))),
                     Container(height: 1, color: line),
                     Expanded(
                       child: ListView.builder(
@@ -713,7 +739,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
           bottom: 0,
           child: Center(
               child: Text('${two(t.hour)}:00',
-                  style: TextStyle(color: muted, fontSize: 11, fontWeight: FontWeight.w700)))));
+                  style: TextStyle(color: muted, fontSize: (_fontSize * 0.88).clamp(8.0, 11.0), fontWeight: FontWeight.w700)))));
     }
     return Stack(children: [
       Positioned.fill(child: Container(color: surfaceHi.withValues(alpha: 0.35))),
@@ -728,24 +754,26 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
       decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(9)),
       child: Text('${two(n.hour)}:${two(n.minute)}',
-          style: const TextStyle(color: Colors.white, fontSize: 10.5, fontWeight: FontWeight.w800)),
+          style: TextStyle(color: Colors.white, fontSize: (_fontSize * 0.84).clamp(8.0, 10.5), fontWeight: FontWeight.w800)),
     );
   }
 
   Widget _chanCell(LiveStream s, VoidCallback onTap) {
     final sel = _selected?.streamId == s.streamId;
+    // El logo escala con la altura de fila para no desbordar en tamaños pequeños
+    final logo = 40 * _scale;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Container(
         color: sel ? accent.withValues(alpha: 0.12) : null,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
         child: Row(children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(8),
             child: Container(
-              width: 40,
-              height: 40,
+              width: logo,
+              height: logo,
               color: surfaceHi,
               padding: const EdgeInsets.all(4),
               child: s.icon.isNotEmpty
@@ -759,7 +787,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
             child: Text(s.name,
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 11.5, fontWeight: sel ? FontWeight.w800 : FontWeight.w600)),
+                style: TextStyle(fontSize: _smallFont, fontWeight: sel ? FontWeight.w800 : FontWeight.w600)),
           ),
           if (s.hasArchive) Icon(Icons.history_rounded, size: 13, color: subtle),
         ]),
@@ -785,7 +813,9 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
             final l = (sMin < 0 ? 0 : sMin) * _pxMin;
             final r = (eMin > totalMin ? totalMin : eMin) * _pxMin;
             if (r - l < 2) continue;
-            blocks.add(Positioned(left: l + 2, top: 5, bottom: 5, width: r - l - 6, child: _block(s, e)));
+            // El ancho nunca puede ser negativo (bloques muy cortos a escala pequeña)
+            final w = (r - l - 6).clamp(0.0, double.infinity).toDouble();
+            blocks.add(Positioned(left: l + 2, top: 5 * _scale, bottom: 5 * _scale, width: w, child: _block(s, e)));
           }
           return Stack(clipBehavior: Clip.hardEdge, children: blocks);
         },
@@ -808,7 +838,9 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         }
       },
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        // Sin padding vertical: el texto va centrado y así no desborda cuando
+        // la fila es baja (escala pequeña).
+        padding: const EdgeInsets.symmetric(horizontal: 8),
         decoration: BoxDecoration(
           color: e.isNow ? accent.withValues(alpha: 0.22) : surfaceHi.withValues(alpha: 0.8),
           borderRadius: BorderRadius.circular(8),
@@ -816,7 +848,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         ),
         child: Stack(children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 4, 24, 4),
+            padding: const EdgeInsets.fromLTRB(8, 0, 24, 0),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               mainAxisAlignment: MainAxisAlignment.center,
@@ -824,11 +856,11 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
                 Text(e.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, fontWeight: e.isNow ? FontWeight.w800 : FontWeight.w600)),
+                    style: TextStyle(fontSize: _smallFont, fontWeight: e.isNow ? FontWeight.w800 : FontWeight.w600)),
                 Text('${_time(e.start)} – ${_time(e.end)}',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, color: e.isNow ? accent : subtle)),
+                    style: TextStyle(fontSize: _tinyFont, color: e.isNow ? accent : subtle)),
               ],
             ),
           ),
