@@ -1,6 +1,7 @@
 import 'dart:io' show Platform;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 import 'package:window_manager/legacy.dart';
 import 'catalog_cache.dart';
@@ -23,14 +24,18 @@ import 'screens/shell.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+
+  // Bloquear orientación horizontal en todos los dispositivos (Android/Tablet/TV).
+  await SystemChrome.setPreferredOrientations([
+    DeviceOrientation.landscapeLeft,
+    DeviceOrientation.landscapeRight,
+  ]);
+
   // Desktop: enable window control (used for real fullscreen in the player).
   if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     await windowManager.ensureInitialized();
   }
   MediaKit.ensureInitialized(); // libmpv — native TS/MKV/HLS playback
-
-  // ❌ ELIMINA esta línea si la pusiste:
-  // debugShowCheckedModeBanner = false;
 
   // Never show a blank/white error screen — paint errors on the dark canvas.
   ErrorWidget.builder = (details) => Container(
