@@ -3,7 +3,6 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'models.dart';
 import 'theme.dart';
 
@@ -56,8 +55,8 @@ class _FocusableTapState extends State<FocusableTap> {
   }
 }
 
-/// The DiabloBox wordmark: a violet play-beam mark + "DB Player" in Manrope. Rendered
-/// natively (not from SVG) so the font renders reliably and it adapts to theme.
+/// The DiabloBox wordmark: a violet play-beam mark + "DB Player" in SpaceGrotesk.
+/// Rendered natively (not from SVG) so the font renders reliably and it adapts to theme.
 class Wordmark extends StatelessWidget {
   final double size; // text font size
   const Wordmark({super.key, this.size = 34});
@@ -70,14 +69,19 @@ class Wordmark extends StatelessWidget {
         CustomPaint(size: Size(size * 0.66, size * 0.92), painter: _BeamMark(accent)),
         SizedBox(width: size * 0.26),
         Text('DB Player',
-            style: GoogleFonts.manrope(
-                fontSize: size, fontWeight: FontWeight.w800, color: textHi, letterSpacing: -0.5, height: 1)),
+            style: TextStyle(
+                fontFamily: 'SpaceGrotesk',
+                fontSize: size,
+                fontWeight: FontWeight.w800,
+                color: textHi,
+                letterSpacing: -0.5,
+                height: 1)),
       ],
     );
   }
 }
 
-/// Just the beam mark (no wordmark) â€” used where space is tight (collapsed rail).
+/// Just the beam mark (no wordmark) — used where space is tight (collapsed rail).
 class DBMark extends StatelessWidget {
   final double size; // height of the mark
   const DBMark({super.key, this.size = 24});
@@ -174,7 +178,7 @@ class SearchField extends StatelessWidget {
   final String hint;
   final TextEditingController? controller;
   final ValueChanged<String>? onChanged;
-  final VoidCallback? onTap; // read-only mode (e.g. Home â†’ opens Search)
+  final VoidCallback? onTap; // read-only mode (e.g. Home → opens Search)
   final bool readOnly;
   final Widget? trailing;
   const SearchField({
@@ -266,7 +270,7 @@ class Aurora extends StatelessWidget {
 }
 
 /// Branded loading splash.
-/// Wraps a skeleton layout in a single "light" band that sweeps across it â€”
+/// Wraps a skeleton layout in a single "light" band that sweeps across it —
 /// the shared engine behind [BrandedLoading] and [GridLoading].
 class _ShimmerSweep extends StatefulWidget {
   final Widget child;
@@ -292,7 +296,7 @@ class _ShimmerSweepState extends State<_ShimmerSweep> with SingleTickerProviderS
       animation: _c,
       child: widget.child,
       builder: (context, child) {
-        final x = -1.4 + 2.8 * _c.value; // band travels left â†’ right, off-screen both ends
+        final x = -1.4 + 2.8 * _c.value; // band travels left → right, off-screen both ends
         return ShaderMask(
           blendMode: BlendMode.srcATop,
           shaderCallback: (rect) => LinearGradient(
@@ -311,7 +315,7 @@ class _ShimmerSweepState extends State<_ShimmerSweep> with SingleTickerProviderS
 Widget _skelBox(double w, double h, {double r = 12}) =>
     Container(width: w, height: h, decoration: BoxDecoration(color: surfaceHi, borderRadius: BorderRadius.circular(r)));
 
-/// A shimmer skeleton loader â€” a hero block + poster rows with a light sweep
+/// A shimmer skeleton loader — a hero block + poster rows with a light sweep
 /// gliding across. No spinner, no logo, no text; it reads as the page
 /// materialising. Used for full pages (Home, Discover, detail).
 class BrandedLoading extends StatelessWidget {
@@ -354,7 +358,7 @@ class BrandedLoading extends StatelessWidget {
   }
 }
 
-/// A shimmer skeleton shaped like a poster/channel grid â€” matches what's about
+/// A shimmer skeleton shaped like a poster/channel grid — matches what's about
 /// to load on Search / Movies / Series / Live, so there's no misleading hero
 /// block. Fills its parent.
 class GridLoading extends StatelessWidget {
@@ -916,7 +920,6 @@ class _LiveCardState extends State<LiveCard> {
   );
 
   EpgEntry? _getAfterNextEpg() {
-    // This would need access to full EPG - simplified for now
     return null;
   }
 }

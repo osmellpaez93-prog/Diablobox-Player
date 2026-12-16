@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import '../downloads.dart';
 import '../home_config.dart';
 import '../library.dart';
@@ -15,7 +14,6 @@ import 'customize_home_screen.dart';
 import 'downloads_screen.dart';
 import 'login_screen.dart';
 import 'update_dialog.dart';
-import 'stats_screen.dart';
 
 class ProfileScreen extends StatefulWidget {
   final XtreamClient client;
@@ -46,7 +44,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     await Navigator.of(context).push(MaterialPageRoute(
       builder: (_) => LoginScreen(onLogin: (c) {
         Navigator.of(context).pop();
-        widget.onSwitch(c); // login already set it active; rebuild with it
+        widget.onSwitch(c);
       }),
     ));
     final p = await Store.savedProfiles();
@@ -101,7 +99,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } else {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text('You’re on the latest (${Updater.instance.currentLabel}).'), duration: const Duration(seconds: 2)));
+      ..showSnackBar(SnackBar(content: Text("You're on the latest (${Updater.instance.currentLabel})."), duration: const Duration(seconds: 2)));
     }
   }
 
@@ -216,21 +214,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                 ),
               ),
               const SizedBox(width: 6),
-              Icon(Icons.chevron_right_rounded, color: subtle),
-            ]),
-          ),
-        ),
-        const SizedBox(height: 10),
-        GestureDetector(
-          onTap: () =>
-              Navigator.of(context).push(MaterialPageRoute(builder: (_) => StatsScreen(client: widget.client))),
-          child: Glass(
-            radius: 18,
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
-            child: Row(children: [
-              Icon(Icons.insights_rounded, color: accent, size: 20),
-              const SizedBox(width: 14),
-              const Expanded(child: Text('Watch stats', style: TextStyle(fontWeight: FontWeight.w700))),
               Icon(Icons.chevron_right_rounded, color: subtle),
             ]),
           ),
@@ -451,38 +434,98 @@ class _ThemeSelector extends StatelessWidget {
   }
 }
 
-/// Accent-colour picker: preset swatches + a custom colour wheel.
+/// Accent-colour picker: preset swatches + a custom RGB picker (no external deps).
 class _AccentPicker extends StatelessWidget {
   const _AccentPicker();
 
   Future<void> _pickCustom(BuildContext context, Color initial) async {
-    var picked = initial;
+    int r = initial.red;
+    int g = initial.green;
+    int b = initial.blue;
+    Color current = initial;
+
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: surface,
-        title: const Text('Custom accent'),
-        content: SingleChildScrollView(
-          child: ColorPicker(
-            pickerColor: initial,
-            onColorChanged: (c) => picked = c,
-            enableAlpha: false,
-            displayThumbColor: true,
-            labelTypes: const [],
-            pickerAreaHeightPercent: 0.7,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setLocal) => AlertDialog(
+          backgroundColor: surface,
+          title: const Text('Custom accent'),
+          content: SizedBox(
+            width: 320,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: double.infinity,
+                  height: 80,
+                  decoration: BoxDecoration(
+                    color: current,
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: line),
+                  ),
+                  margin: const EdgeInsets.only(bottom: 16),
+                ),
+                _slider('Red', r, 255, (v) {
+                  r = v;
+                  current = Color.fromARGB(255, r, g, b);
+                  setLocal(() {});
+                }),
+                _slider('Green', g, 255, (v) {
+                  g = v;
+                  current = Color.fromARGB(255, r, g, b);
+                  setLocal(() {});
+                }),
+                _slider('Blue', b, 255, (v) {
+                  b = v;
+                  current = Color.fromARGB(255, r, g, b);
+                  setLocal(() {});
+                }),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Cancel', style: TextStyle(color: muted))),
+            FilledButton(
+              style: FilledButton.styleFrom(backgroundColor: current, foregroundColor: Colors.white),
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Apply'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Cancel', style: TextStyle(color: muted))),
-          FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: picked, foregroundColor: Colors.white),
-            onPressed: () => Navigator.pop(ctx, true),
-            child: const Text('Apply'),
+      ),
+    );
+    if (ok == true) ThemeController.instance.setAccent(current);
+  }
+
+  Widget _slider(String label, int value, int max, ValueChanged<int> onChanged) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          SizedBox(width: 60, child: Text(label, style: TextStyle(color: muted, fontSize: 13))),
+          Expanded(
+            child: SliderTheme(
+              data: SliderThemeData(
+                trackHeight: 4,
+                thumbColor: accent,
+                activeTrackColor: accent,
+                inactiveTrackColor: surfaceHi,
+                overlayShape: const RoundSliderOverlayShape(overlayRadius: 12),
+                thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
+              ),
+              child: Slider(
+                value: value.toDouble(),
+                min: 0,
+                max: max.toDouble(),
+                divisions: 255,
+                onChanged: (v) => onChanged(v.round()),
+              ),
+            ),
           ),
+          SizedBox(width: 36, child: Text('$value', textAlign: TextAlign.end, style: TextStyle(color: muted, fontSize: 12))),
         ],
       ),
     );
-    if (ok == true) ThemeController.instance.setAccent(picked);
   }
 
   @override
@@ -498,7 +541,7 @@ class _AccentPicker extends StatelessWidget {
           children: [
             for (final c in accentPresets)
               _swatch(color: c, selected: c.toARGB32() == cur, onTap: () => ThemeController.instance.setAccent(c)),
-            // custom colour wheel
+            // custom colour picker
             GestureDetector(
               onTap: () => _pickCustom(context, current),
               child: Container(

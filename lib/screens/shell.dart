@@ -11,7 +11,6 @@ import '../theme.dart';
 import '../widgets.dart';
 import '../xtream.dart';
 import 'downloads_screen.dart';
-import 'globe_screen.dart';
 import 'guide_screen.dart';
 import 'home_screen.dart';
 import 'recordings_screen.dart';
@@ -35,14 +34,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final Set<int> _visited = {0};
 
   static const _pageCount = 10;
-
-  static const _nav = [
-    (icon: Icons.home_rounded, label: 'Home'),
-    (icon: Icons.auto_awesome_rounded, label: 'Discover'),
-    (icon: Icons.search_rounded, label: 'Search'),
-    (icon: Icons.favorite_rounded, label: 'My List'),
-    (icon: Icons.person_rounded, label: 'Profile'),
-  ];
 
   @override
   void initState() {
@@ -73,14 +64,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   Widget _pageFor(int i) => switch (i) {
-        0 => HomeScreen(client: widget.client, onBrowse: () => _select(2)),
-        1 => GlobeScreen(client: widget.client),
-        2 => SearchScreen(client: widget.client),
-        3 => MyListScreen(client: widget.client),
-        4 => ProfileScreen(client: widget.client, onLogout: widget.onLogout, onSwitch: widget.onSwitch),
-        5 => SearchScreen(client: widget.client, initialSection: 'movie'),
-        6 => SearchScreen(client: widget.client, initialSection: 'series'),
-        7 => GuideScreen(client: widget.client),
+        0 => HomeScreen(client: widget.client, onBrowse: () => _select(1)),
+        1 => SearchScreen(client: widget.client),
+        2 => MyListScreen(client: widget.client),
+        3 => ProfileScreen(client: widget.client, onLogout: widget.onLogout, onSwitch: widget.onSwitch),
+        4 => SearchScreen(client: widget.client, initialSection: 'movie'),
+        5 => SearchScreen(client: widget.client, initialSection: 'series'),
+        6 => GuideScreen(client: widget.client),
         8 => RecordingsScreen(),
         _ => DownloadsScreen(client: widget.client),
       };
@@ -97,12 +87,13 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       for (var i = 0; i < _pageCount; i++)
         _visited.contains(i) ? _pageFor(i) : const SizedBox.shrink(),
     ];
-    final wide = isWide(context);
+    // Siempre usamos el layout con sidebar (igual que Windows).
+    // El sidebar ya se escala proporcionalmente con la altura de pantalla.
     return Scaffold(
       body: Stack(
         children: [
           Aurora(),
-          if (wide) _wideLayout(pages) else _mobileLayout(pages),
+          _wideLayout(pages),
         ],
       ),
     );
@@ -114,57 +105,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         _Sidebar(index: _index, onSelect: _select),
         Expanded(child: IndexedStack(index: _index, children: pages)),
       ],
-    );
-  }
-
-  Widget _mobileLayout(List<Widget> pages) {
-    return Stack(
-      children: [
-        SafeArea(bottom: false, child: IndexedStack(index: _index, children: pages)),
-        Align(
-          alignment: Alignment.bottomCenter,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 22),
-            child: Glass(
-              radius: 30,
-              blur: 26,
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 9),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [for (var i = 0; i < _nav.length; i++) _item(i)],
-              ),
-            ),
-          ).animate().fadeIn(delay: 150.ms).slideY(begin: 0.6, end: 0, curve: Curves.easeOutBack),
-        ),
-      ],
-    );
-  }
-
-  Widget _item(int i) {
-    final sel = i == _index;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: () => _select(i),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 280),
-        curve: Curves.easeOut,
-        margin: const EdgeInsets.symmetric(horizontal: 2),
-        padding: EdgeInsets.symmetric(horizontal: sel ? 14 : 11, vertical: 11),
-        decoration: BoxDecoration(
-          color: sel ? accent : null,
-          borderRadius: BorderRadius.circular(18),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(_nav[i].icon, size: 21, color: sel ? Colors.white : muted),
-            if (sel) ...[
-              const SizedBox(width: 7),
-              Text(_nav[i].label, style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.white, fontSize: 13)),
-            ],
-          ],
-        ),
-      ),
     );
   }
 }
@@ -192,17 +132,16 @@ class _Nav {
 
 const List<_Nav?> _railRows = [
   _Nav(Icons.home_rounded, 'Home', 0),
-  _Nav(Icons.auto_awesome_rounded, 'Discover', 1),
-  _Nav(Icons.movie_rounded, 'Movies', 5),
-  _Nav(Icons.video_library_rounded, 'Series', 6),
-  _Nav(Icons.live_tv_rounded, 'Live TV', 7),
+  _Nav(Icons.search_rounded, 'Search', 1),
+  _Nav(Icons.movie_rounded, 'Movies', 4),
+  _Nav(Icons.video_library_rounded, 'Series', 5),
+  _Nav(Icons.live_tv_rounded, 'Live TV', 6),
   _Nav(Icons.fiber_manual_record_rounded, 'Recordings', 8),
-  _Nav(Icons.search_rounded, 'Search', 2),
   null,
-  _Nav(Icons.favorite_rounded, 'My List', 3),
+  _Nav(Icons.favorite_rounded, 'My List', 2),
   _Nav(Icons.download_rounded, 'Downloads', 9, trailingIsDownloads: true),
   null,
-  _Nav(Icons.person_rounded, 'Profile', 4),
+  _Nav(Icons.person_rounded, 'Profile', 3),
 ];
 
 class _Sidebar extends StatefulWidget {
@@ -223,9 +162,11 @@ class _SidebarState extends State<_Sidebar> {
   // y el contenido dispone del ancho completo.
   double get _h => MediaQuery.sizeOf(context).height;
 
-  double get _collapsedW => (_h * _railCollapsed / _railRefH).clamp(56.0, 96.0).toDouble();
-  double get _expandedW => (_h * _railExpanded / _railRefH).clamp(180.0, 320.0).toDouble();
-  double get _itemH => (_h * _railItemH / _railRefH).clamp(44.0, 64.0).toDouble();
+  // Clamps más agresivos para móvil: en 400px de alto (móvil landscape)
+  // el sidebar colapsado será ~38px (clamp a 44) y expandido ~125px (clamp a 140).
+  double get _collapsedW => (_h * _railCollapsed / _railRefH).clamp(44.0, 96.0).toDouble();
+  double get _expandedW => (_h * _railExpanded / _railRefH).clamp(140.0, 320.0).toDouble();
+  double get _itemH => (_h * _railItemH / _railRefH).clamp(36.0, 64.0).toDouble();
 
   double? _pillTop(int page) {
     double y = 0;
@@ -266,7 +207,6 @@ class _SidebarState extends State<_Sidebar> {
             decoration: BoxDecoration(
               color: surface.withValues(alpha: isDark ? 0.44 : 0.74),
             ),
-            // El borde se dibuja por encima y no resta ancho al contenido.
             foregroundDecoration: BoxDecoration(
               border: Border(right: BorderSide(color: line)),
             ),
@@ -314,8 +254,6 @@ class _SidebarState extends State<_Sidebar> {
         ),
       );
 
-  // Header: el contenido expandido solo se muestra cuando el ancho REAL
-  // (animado) es suficiente, evitando overflows durante la transición.
   Widget _header(BuildContext context) => SizedBox(
         height: 74,
         child: LayoutBuilder(
@@ -437,7 +375,6 @@ class _RailItem extends StatelessWidget {
               ),
             LayoutBuilder(
               builder: (context, constraints) {
-                // Solo mostramos la etiqueta cuando hay espacio real para ella.
                 final showLabel = constraints.maxWidth > collapsedW + _expandThreshold;
                 return Row(
                   children: [

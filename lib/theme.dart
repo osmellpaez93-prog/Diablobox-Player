@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:google_fonts/google_fonts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 // "DiabloBox" — a flat, single-accent system (no gradients). One refined violet
@@ -129,15 +128,15 @@ List<BoxShadow> glow(Color c, {double blur = 24, double y = 10, double a = 0.0})
 
 // ---- Type scale (elegant, airy) — large light display, refined labels. ----
 TextStyle kHero({Color? color}) =>
-    GoogleFonts.manrope(fontSize: 56, fontWeight: FontWeight.w300, letterSpacing: -1.0, height: 1.05, color: color ?? textHi);
+    TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 56, fontWeight: FontWeight.w300, letterSpacing: -1.0, height: 1.05, color: color ?? textHi);
 TextStyle kDisplay({Color? color}) =>
-    GoogleFonts.manrope(fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.4, height: 1.08, color: color ?? textHi);
+    TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 34, fontWeight: FontWeight.w700, letterSpacing: -0.4, height: 1.08, color: color ?? textHi);
 TextStyle kTitle({Color? color}) =>
-    GoogleFonts.manrope(fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.2, color: color ?? textHi);
+    TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 22, fontWeight: FontWeight.w700, letterSpacing: -0.2, color: color ?? textHi);
 TextStyle kSection({Color? color}) =>
-    GoogleFonts.manrope(fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: 1.6, color: color ?? muted);
+    TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 12.5, fontWeight: FontWeight.w700, letterSpacing: 1.6, color: color ?? muted);
 TextStyle kBody({Color? color}) =>
-    GoogleFonts.manrope(fontSize: 15, fontWeight: FontWeight.w400, height: 1.6, color: color ?? muted);
+    TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 15, fontWeight: FontWeight.w400, height: 1.6, color: color ?? muted);
 
 ThemeData buildTheme(Palette p) {
   final base = ThemeData(brightness: p.brightness, useMaterial3: true);
@@ -155,7 +154,7 @@ ThemeData buildTheme(Palette p) {
       backgroundColor: Colors.transparent,
       elevation: 0,
       scrolledUnderElevation: 0,
-      titleTextStyle: GoogleFonts.manrope(fontSize: 22, fontWeight: FontWeight.w800, color: p.textHi),
+      titleTextStyle: TextStyle(fontFamily: 'SpaceGrotesk', fontSize: 22, fontWeight: FontWeight.w800, color: p.textHi),
     ),
     iconTheme: IconThemeData(color: p.textHi),
     inputDecorationTheme: InputDecorationTheme(

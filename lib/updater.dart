@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
-import 'package:open_filex/open_filex.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -92,8 +91,12 @@ class Updater {
     } finally {
       client.close();
     }
-    final r = await OpenFilex.open(file.path, type: 'application/vnd.android.package-archive');
-    if (r.type != ResultType.done) throw Exception(r.message);
+    // Abrir el instalador del APK con url_launcher
+    final uri = Uri.file(file.path);
+    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
+    if (!launched) {
+      throw Exception('No se pudo abrir el instalador del APK. Intenta instalarlo manualmente desde: ${file.path}');
+    }
   }
 
   Future<void> openReleasePage(UpdateInfo info) =>
