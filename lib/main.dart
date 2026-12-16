@@ -21,6 +21,7 @@ import 'xtream.dart';
 import 'screens/login_screen.dart';
 import 'screens/player_host.dart';
 import 'screens/shell.dart';
+import 'gamepad/gamepad_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -99,23 +100,41 @@ class _Gate extends StatefulWidget {
   State<_Gate> createState() => _GateState();
 }
 
-class _GateState extends State<_Gate> {
+class _GateState extends State<_Gate> with WidgetsBindingObserver {
   XtreamCredentials? _creds;
   bool _loading = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     Library.instance.load();
     HomeConfig.instance.load();
     WatchStats.instance.load();
     ThemeController.instance.load();
     Downloads.instance.load();
     Recorder.instance.load();
+    
+    // Inicializar servicio de gamepad (solo en desktop)
+    GamepadService.instance.init();
+    
     Store.active().then((c) => setState(() {
           _creds = c;
           _loading = false;
         }));
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    GamepadService.instance.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Notificar al servicio de gamepad cuando la ventana pierde/recupera foco
+    GamepadService.instance.setWindowFocused(state == AppLifecycleState.resumed);
   }
 
   XtreamClient? _client;

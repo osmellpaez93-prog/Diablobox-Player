@@ -10,6 +10,7 @@ import '../responsive.dart';
 import '../theme.dart';
 import '../widgets.dart';
 import '../xtream.dart';
+import '../gamepad/gamepad_navigator.dart';
 import 'downloads_screen.dart';
 import 'guide_screen.dart';
 import 'home_screen.dart';
@@ -32,6 +33,7 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   int _index = 0;
   DateTime _lastRefresh = DateTime.now();
   final Set<int> _visited = {0};
+  GamepadNavigator? _gamepadNav;
 
   static const _pageCount = 10;
 
@@ -45,10 +47,23 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
         if (info != null && mounted) showUpdateFlow(context, info);
       });
     }
+    // Inicializar navegador de gamepad
+    _gamepadNav = GamepadNavigator(
+      context: context,
+      onSelectTab: (delta) {
+        // Navegar por las páginas del rail (no por índice secuencial)
+        final pages = _railRows.whereType<_Nav>().map((n) => n.page).toList();
+        final currentPos = pages.indexOf(_index);
+        final newPos = (currentPos + delta).clamp(0, pages.length - 1);
+        _select(pages[newPos]);
+      },
+    );
+    _gamepadNav!.init();
   }
 
   @override
   void dispose() {
+    _gamepadNav?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
@@ -87,8 +102,6 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
       for (var i = 0; i < _pageCount; i++)
         _visited.contains(i) ? _pageFor(i) : const SizedBox.shrink(),
     ];
-    // Siempre usamos el layout con sidebar (igual que Windows).
-    // El sidebar ya se escala proporcionalmente con la altura de pantalla.
     return Scaffold(
       body: Stack(
         children: [
@@ -155,15 +168,8 @@ class _Sidebar extends StatefulWidget {
 class _SidebarState extends State<_Sidebar> {
   bool _open = false;
 
-  // Getters proporcionales: escalan con la altura de pantalla respecto a una
-  // altura de referencia (_railRefH) y se limitan con clamp() para que nunca
-  // queden ridículamente pequeños (móvil landscape) ni enormes (TV / 4K).
-  // El borde derecho se pinta con foregroundDecoration, así que NO ocupa espacio
-  // y el contenido dispone del ancho completo.
   double get _h => MediaQuery.sizeOf(context).height;
 
-  // Clamps más agresivos para móvil: en 400px de alto (móvil landscape)
-  // el sidebar colapsado será ~38px (clamp a 44) y expandido ~125px (clamp a 140).
   double get _collapsedW => (_h * _railCollapsed / _railRefH).clamp(44.0, 96.0).toDouble();
   double get _expandedW => (_h * _railExpanded / _railRefH).clamp(140.0, 320.0).toDouble();
   double get _itemH => (_h * _railItemH / _railRefH).clamp(36.0, 64.0).toDouble();

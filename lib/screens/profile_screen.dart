@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../downloads.dart';
@@ -14,6 +15,7 @@ import 'customize_home_screen.dart';
 import 'downloads_screen.dart';
 import 'login_screen.dart';
 import 'update_dialog.dart';
+import 'gamepad_test.dart';
 
 class ProfileScreen extends StatefulWidget {
   final XtreamClient client;
@@ -99,7 +101,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     } else {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text("You're on the latest (${Updater.instance.currentLabel})."), duration: const Duration(seconds: 2)));
+        ..showSnackBar(SnackBar(content: Text("You're on the latest (${Updater.instance.currentLabel})."), duration: const Duration(seconds: 2)));
     }
   }
 
@@ -289,6 +291,24 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ]),
           ),
         ),
+        // ─── Botón de debug: Gamepad Test ────────────────────────────────────
+        if (kDebugMode) ...[
+          const SizedBox(height: 10),
+          GestureDetector(
+            onTap: () => Navigator.of(context)
+                .push(MaterialPageRoute(builder: (_) => const GamepadTestScreen())),
+            child: Glass(
+              radius: 18,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
+              child: Row(children: [
+                Icon(Icons.gamepad_rounded, color: accent, size: 20),
+                const SizedBox(width: 14),
+                const Expanded(child: Text('Gamepad Test (debug)', style: TextStyle(fontWeight: FontWeight.w700))),
+                Icon(Icons.chevron_right_rounded, color: subtle),
+              ]),
+            ),
+          ),
+        ],
         const SizedBox(height: 28),
         GestureDetector(
           onTap: widget.onLogout,
