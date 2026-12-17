@@ -1,4 +1,5 @@
-﻿import 'dart:ui';
+﻿import 'dart:async';
+import 'dart:ui';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,15 +9,21 @@ import 'theme.dart';
 
 /// Wraps a tappable element so it responds to BOTH mouse hover AND TV
 /// remote / D-pad focus. [builder] is given an `active` flag (hovered or
-/// focused) so callers can reuse their existing hover styling as the focus
-/// highlight. Enter / Space / D-pad-center / gamepad-A all activate [onTap];
-/// arrow keys move focus between [FocusableTap]s automatically (Flutter's
-/// default directional traversal), and the focused widget scrolls into view.
+/// focused). Focus additionally paints a strong accent ring + glow so the
+/// current selection is unmistakable on a TV/monitor, and activating it
+/// fires a short scale/brightness pulse.
 class FocusableTap extends StatefulWidget {
   final Widget Function(BuildContext context, bool active) builder;
   final VoidCallback onTap;
   final bool autofocus;
-  const FocusableTap({super.key, required this.builder, required this.onTap, this.autofocus = false});
+  final double radius;
+  const FocusableTap({
+    super.key,
+    required this.builder,
+    required this.onTap,
+    this.autofocus = false,
+    this.radius = 14,
+  });
   @override
   State<FocusableTap> createState() => _FocusableTapState();
 }
@@ -24,6 +31,8 @@ class FocusableTap extends StatefulWidget {
 class _FocusableTapState extends State<FocusableTap> {
   bool _hover = false;
   bool _focus = false;
+  bool _pressed = false;
+  Timer? _pressTimer;
 
   static const _activators = <ShortcutActivator, Intent>{
     SingleActivator(LogicalKeyboardKey.enter): ActivateIntent(),
@@ -33,23 +42,66 @@ class _FocusableTapState extends State<FocusableTap> {
     SingleActivator(LogicalKeyboardKey.gameButtonA): ActivateIntent(),
   };
 
+  void _activate() {
+    widget.onTap();
+    _pressTimer?.cancel();
+    setState(() => _pressed = true);
+    _pressTimer = Timer(const Duration(milliseconds: 140), () {
+      if (mounted) setState(() => _pressed = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _pressTimer?.cancel();
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
+    final active = _hover || _focus;
     return FocusableActionDetector(
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
       shortcuts: _activators,
       actions: {
         ActivateIntent: CallbackAction<ActivateIntent>(onInvoke: (_) {
-          widget.onTap();
+          _activate();
           return null;
         }),
       },
       onShowHoverHighlight: (v) => setState(() => _hover = v),
       onShowFocusHighlight: (v) => setState(() => _focus = v),
       child: GestureDetector(
-        onTap: widget.onTap,
-        child: widget.builder(context, _hover || _focus),
+        onTap: _activate,
+        child: AnimatedScale(
+          scale: _pressed ? 0.96 : 1.0,
+          duration: const Duration(milliseconds: 120),
+          curve: Curves.easeOut,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            curve: Curves.easeOut,
+            // foregroundDecoration: el anillo se pinta POR ENCIMA y no
+            // altera el layout del hijo.
+            foregroundDecoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(widget.radius),
+              border: Border.all(
+                color: _focus ? accent : Colors.transparent,
+                width: _focus ? 2.5 : 0,
+              ),
+              boxShadow: _focus
+                  ? [
+                      BoxShadow(
+                        color: accent.withValues(alpha: _pressed ? 0.75 : 0.45),
+                        blurRadius: _pressed ? 26 : 16,
+                        spreadRadius: _pressed ? 2 : 0,
+                      ),
+                    ]
+                  : null,
+            ),
+            child: widget.builder(context, active),
+          ),
+        ),
       ),
     );
   }
@@ -231,6 +283,7 @@ class SearchField extends StatelessWidget {
     if (onTap != null) {
       return FocusableTap(
         onTap: onTap!,
+        radius: 16,
         builder: (context, active) => AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           decoration: BoxDecoration(
@@ -403,6 +456,7 @@ class PillButton extends StatelessWidget {
     const fg = Colors.white;
     return FocusableTap(
       onTap: onTap,
+      radius: 30,
       builder: (context, active) => AnimatedScale(
         scale: active ? 1.04 : 1.0,
         duration: const Duration(milliseconds: 140),
@@ -499,6 +553,7 @@ class PosterCard extends StatelessWidget {
     return FocusableTap(
       autofocus: autofocus,
       onTap: onTap,
+      radius: 16,
       builder: (context, active) => _visual(context, active),
     )
         .animate()
@@ -695,6 +750,7 @@ class ChannelCard extends StatelessWidget {
     );
     return FocusableTap(
       onTap: onTap,
+      radius: 16,
       builder: (context, active) => AnimatedScale(
         scale: active ? 1.05 : 1.0,
         duration: const Duration(milliseconds: 150),
@@ -803,6 +859,7 @@ class _LiveCardState extends State<LiveCard> {
       onExit: (_) => setState(() => _hover = false),
       child: FocusableTap(
         onTap: widget.onTap,
+        radius: 16,
         builder: (context, active) => AnimatedScale(
           scale: (active || _hover) ? 1.04 : 1.0,
           duration: const Duration(milliseconds: 150),

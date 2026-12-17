@@ -19,7 +19,17 @@ class GamepadNavigator {
 
   void _handleAction(GamepadAction action) {
     final pc = PlaybackController.instance;
-    // Si el reproductor está expandido, no hacemos nada aquí (lo maneja PlayerHost)
+
+    // Reproductor en MINI: Start lo devuelve a pantalla completa con mando.
+    // El resto de acciones siguen navegando la UI normal.
+    if (pc.hasMedia && pc.minimized) {
+      if (action == GamepadAction.fullscreen) {
+        pc.expand();
+        return;
+      }
+    }
+
+    // Reproductor expandido: lo maneja PlayerHost (_onGamepad).
     if (pc.hasMedia && !pc.minimized) return;
 
     switch (action) {
@@ -36,16 +46,13 @@ class GamepadNavigator {
       case GamepadAction.back:
         _goBack();
       case GamepadAction.tabPrev:
-        onSelectTab?.call(-1); // señal de "anterior"
+        onSelectTab?.call(-1);
       case GamepadAction.tabNext:
-        onSelectTab?.call(1); // señal de "siguiente"
+        onSelectTab?.call(1);
       case GamepadAction.scrollUp:
         _scroll(-100);
       case GamepadAction.scrollDown:
         _scroll(100);
-      case GamepadAction.search:
-        // TODO: abrir búsqueda global
-        break;
       default:
         break;
     }

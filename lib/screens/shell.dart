@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import '../downloads.dart';
 import '../models.dart';
+import '../playback.dart';
 import '../refresh.dart';
 import '../updater.dart';
 import '../responsive.dart';
@@ -41,19 +42,19 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    PlaybackController.instance.addListener(_onPlayback);
     if (kBuildNumber > 0) {
       WidgetsBinding.instance.addPostFrameCallback((_) async {
         final info = await Updater.instance.check();
         if (info != null && mounted) showUpdateFlow(context, info);
       });
     }
-    // Inicializar navegador de gamepad
     _gamepadNav = GamepadNavigator(
       context: context,
       onSelectTab: (delta) {
-        // Navegar por las páginas del rail (no por índice secuencial)
         final pages = _railRows.whereType<_Nav>().map((n) => n.page).toList();
         final currentPos = pages.indexOf(_index);
+        if (currentPos < 0) return;
         final newPos = (currentPos + delta).clamp(0, pages.length - 1);
         _select(pages[newPos]);
       },
@@ -61,8 +62,17 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
     _gamepadNav!.init();
   }
 
+  void _onPlayback() {
+    final pc = PlaybackController.instance;
+    // Al minimizar, saltar a Home para que se vea el vídeo en el featured.
+    if (pc.hasMedia && pc.minimized && _index != 0 && mounted) {
+      _select(0);
+    }
+  }
+
   @override
   void dispose() {
+    PlaybackController.instance.removeListener(_onPlayback);
     _gamepadNav?.dispose();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
@@ -122,17 +132,12 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 }
 
-// Constantes base: valores que se obtienen cuando la altura de pantalla
-// es igual a _railRefH. Para otras alturas se escalan proporcionalmente.
 const double _railRefH = 800;
 const double _railCollapsed = 76;
 const double _railExpanded = 250;
 const double _railItemH = 52;
 const double _railGroupGap = 14;
 
-// Ancho mínimo (por encima de la columna del icono) a partir del cual se
-// muestra el contenido expandido. Evita overflows mientras el sidebar se
-// anima entre colapsado y expandido.
 const double _expandThreshold = 60;
 
 class _Nav {

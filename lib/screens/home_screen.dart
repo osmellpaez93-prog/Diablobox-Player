@@ -1,6 +1,7 @@
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:media_kit_video/media_kit_video.dart';
 import 'dart:async';
 import 'dart:math' as math;
 import '../catalog_cache.dart';
@@ -211,7 +212,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
 
   void _openMovie(VodStream m) => _push(MovieDetailScreen(client: widget.client, movie: m));
 
-  // ── BENTO ROW ────────────────────────────────────────────────────────────
   Widget _bentoRow(XtreamClient c, _HomeData d, Future<List<VodStream>> pool) {
     final s = uiScale(context);
     final pad = isWide(context) ? 20.0 * s : 16.0 * s;
@@ -255,7 +255,6 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     );
   }
 
-  // ── BENTO TILE ───────────────────────────────────────────────────────────
   Widget _bentoTile({
     required String? image,
     required IconData icon,
@@ -521,6 +520,28 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
     );
   }
 
+  // ── El hero decide según el estado del player: si hay algo minimizado,
+  //    se muestra el mini-player en vivo; si no, el spotlight habitual. ──
+  Widget _heroFor(Future<List<VodStream>> heroFuture) {
+    return AnimatedBuilder(
+      animation: PlaybackController.instance,
+      builder: (context, _) {
+        final pc = PlaybackController.instance;
+        if (pc.hasMedia && pc.minimized && pc.controller != null) {
+          return _MiniNowPlaying(
+            client: widget.client,
+            onExpand: () => pc.expand(),
+          );
+        }
+        return _SpotlightHero(
+          client: widget.client,
+          future: heroFuture,
+          onOpen: (m) => _push(MovieDetailScreen(client: widget.client, movie: m)),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
@@ -599,11 +620,7 @@ class _HomeScreenState extends State<HomeScreen> with AutomaticKeepAliveClientMi
               ...shelves,
             ];
 
-            final hero = _SpotlightHero(
-              client: c,
-              future: heroFuture,
-              onOpen: (m) => _push(MovieDetailScreen(client: c, movie: m)),
-            );
+            final hero = _heroFor(heroFuture);
 
             if (isWide(context)) {
               return RefreshIndicator(
@@ -726,6 +743,265 @@ class _HomeData {
   _HomeData(this.vodCats, this.seriesCats, this.liveCats, this.newest, this.topRated);
 }
 
+// ── MINI PLAYER EN EL HUECO DEL HERO ──────────────────────────────────────
+// Sustituye al SpotlightHero cuando el reproductor está minimizado: muestra
+// el vídeo en vivo con título, badge LIVE, botón de expandir y progreso.
+class _MiniNowPlaying extends StatelessWidget {
+  final XtreamClient client;
+  final VoidCallback onExpand;
+  const _MiniNowPlaying({required this.client, required this.onExpand});
+
+  @override
+  Widget build(BuildContext context) {
+    final s = uiScale(context);
+    final pc = PlaybackController.instance;
+    final item = pc.item;
+    final wide = isWide(context);
+    final h = wide
+        ? (MediaQuery.sizeOf(context).height * 0.62).clamp(260.0, 660.0)
+        : 380.0 * s;
+
+    return SizedBox(
+      height: h,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Vídeo de fondo (se reutiliza el mismo VideoController del overlay).
+          Positioned.fill(
+            child: ClipRect(
+              child: Video(
+                controller: pc.controller!,
+                controls: NoVideoControls,
+                fit: BoxFit.cover,
+                subtitleViewConfiguration: const SubtitleViewConfiguration(visible: false),
+              ),
+            ),
+          ),
+          // Scrim para leer la UI
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    Colors.black.withValues(alpha: 0.55),
+                    Colors.black.withValues(alpha: 0.25),
+                    Colors.black.withValues(alpha: 0.85),
+                  ],
+                  stops: const [0.0, 0.55, 1.0],
+                ),
+              ),
+            ),
+          ),
+          // Esquinas HUD (mismo estilo que SpotlightHero)
+          Positioned.fill(child: _MiniHudCorners(color: accent, scale: s)),
+          // Contenido
+          Positioned.fill(
+            child: SafeArea(
+              bottom: false,
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(24 * s, 18 * s, 24 * s, 18 * s),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(children: [
+                      Container(
+                        width: 8 * s,
+                        height: 8 * s,
+                        decoration: BoxDecoration(
+                          color: accent,
+                          shape: BoxShape.circle,
+                          boxShadow: [BoxShadow(color: accent.withValues(alpha: 0.8), blurRadius: 8)],
+                        ),
+                      ),
+                      SizedBox(width: 8 * s),
+                      Text('NOW PLAYING',
+                          style: TextStyle(
+                            color: accent,
+                            fontSize: 12 * s,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 3,
+                            shadows: [Shadow(color: accent.withValues(alpha: 0.6), blurRadius: 12)],
+                          )),
+                      const Spacer(),
+                      if (item.isLive)
+                        Container(
+                          padding: EdgeInsets.symmetric(horizontal: 9 * s, vertical: 4 * s),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFFFF3B5C),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            const Icon(Icons.circle, color: Colors.white, size: 7),
+                            SizedBox(width: 5 * s),
+                            Text('LIVE', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: Colors.white)),
+                          ]),
+                        ),
+                    ]),
+                    const Spacer(),
+                    // Título grande
+                    ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: wide ? 720 * s : double.infinity),
+                      child: Text(
+                        _clean(item.title),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: wide ? 48 * s : 28 * s,
+                          fontWeight: FontWeight.w300,
+                          letterSpacing: -0.8,
+                          height: 1.05,
+                          color: Colors.white,
+                          shadows: const [Shadow(color: Colors.black54, blurRadius: 18)],
+                        ),
+                      ),
+                    ),
+                    SizedBox(height: 18 * s),
+                    // Barra de progreso (VOD)
+                    if (!item.isLive)
+                      StreamBuilder<Duration>(
+                        stream: pc.player!.stream.position,
+                        builder: (_, posSnap) {
+                          final pos = posSnap.data ?? Duration.zero;
+                          final dur = pc.player!.state.duration;
+                          final max = dur.inMilliseconds.toDouble();
+                          final val = max <= 0 ? 0.0 : pos.inMilliseconds.toDouble().clamp(0, max);
+                          return Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              SizedBox(
+                                height: 3,
+                                child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(2),
+                                  child: LinearProgressIndicator(
+                                    value: max <= 0 ? null : val / max,
+                                    minHeight: 3,
+                                    backgroundColor: Colors.white24,
+                                    valueColor: AlwaysStoppedAnimation(accent),
+                                  ),
+                                ),
+                              ),
+                              SizedBox(height: 6 * s),
+                              Row(children: [
+                                Text(_fmtDur(pos), style: TextStyle(color: Colors.white70, fontSize: 11 * s, fontWeight: FontWeight.w700)),
+                                const Spacer(),
+                                Text(_fmtDur(dur), style: TextStyle(color: Colors.white70, fontSize: 11 * s, fontWeight: FontWeight.w700)),
+                              ]),
+                            ],
+                          );
+                        },
+                      ),
+                    SizedBox(height: 18 * s),
+                    Row(children: [
+                      // Botón principal: expandir a pantalla completa
+                      FocusableTap(
+                        onTap: onExpand,
+                        radius: 30 * s,
+                        builder: (context, active) => Container(
+                          padding: EdgeInsets.symmetric(horizontal: 22 * s, vertical: 13 * s),
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(30 * s),
+                            boxShadow: glow(accent, a: 0.5),
+                            border: Border.all(color: active ? Colors.white : Colors.transparent, width: 2),
+                          ),
+                          child: Row(mainAxisSize: MainAxisSize.min, children: [
+                            Icon(Icons.open_in_full_rounded, color: Colors.white, size: 20 * s),
+                            SizedBox(width: 8 * s),
+                            Text('Open player', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 14 * s)),
+                          ]),
+                        ),
+                      ),
+                      SizedBox(width: 12 * s),
+                      // Play/pause inline
+                      StreamBuilder<bool>(
+                        stream: pc.player!.stream.playing,
+                        initialData: pc.player!.state.playing,
+                        builder: (_, playSnap) {
+                          final playing = playSnap.data ?? false;
+                          return FocusableTap(
+                            onTap: () => pc.player!.playOrPause(),
+                            builder: (context, active) => Container(
+                              width: 48 * s,
+                              height: 48 * s,
+                              decoration: BoxDecoration(
+                                color: surfaceHi.withValues(alpha: 0.7),
+                                shape: BoxShape.circle,
+                                border: Border.all(color: active ? accent : Colors.white24, width: active ? 2 : 1),
+                              ),
+                              child: Icon(playing ? Icons.pause_rounded : Icons.play_arrow_rounded, color: Colors.white, size: 22 * s),
+                            ),
+                          );
+                        },
+                      ),
+                      SizedBox(width: 12 * s),
+                      // Stop (cierra reproducción)
+                      FocusableTap(
+                        onTap: () => pc.stop(),
+                        builder: (context, active) => Container(
+                          width: 48 * s,
+                          height: 48 * s,
+                          decoration: BoxDecoration(
+                            color: surfaceHi.withValues(alpha: 0.7),
+                            shape: BoxShape.circle,
+                            border: Border.all(color: active ? accent : Colors.white24, width: active ? 2 : 1),
+                          ),
+                          child: const Icon(Icons.stop_rounded, color: Colors.white, size: 22),
+                        ),
+                      ),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ).animate().fadeIn(duration: 300.ms).slideY(begin: 0.04, end: 0);
+  }
+
+  String _fmtDur(Duration d) {
+    final h = d.inHours, m = d.inMinutes % 60, s = d.inSeconds % 60;
+    final mm = m.toString().padLeft(2, '0'), ss = s.toString().padLeft(2, '0');
+    return h > 0 ? '$h:$mm:$ss' : '$m:$ss';
+  }
+}
+
+class _MiniHudCorners extends StatelessWidget {
+  final Color color;
+  final double scale;
+  const _MiniHudCorners({required this.color, required this.scale});
+  @override
+  Widget build(BuildContext context) {
+    return Positioned.fill(
+      child: Stack(
+        children: [
+          Positioned(top: 6 * scale, left: 6 * scale, child: _corner(color, true, true)),
+          Positioned(top: 6 * scale, right: 6 * scale, child: _corner(color, true, false)),
+          Positioned(bottom: 6 * scale, left: 6 * scale, child: _corner(color, false, true)),
+          Positioned(bottom: 6 * scale, right: 6 * scale, child: _corner(color, false, false)),
+        ],
+      ),
+    );
+  }
+
+  Widget _corner(Color color, bool top, bool left) {
+    return Container(
+      width: 12.0 * scale,
+      height: 12.0 * scale,
+      decoration: BoxDecoration(
+        border: Border(
+          top: top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          left: left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          right: !left ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+          bottom: !top ? BorderSide(color: color.withValues(alpha: 0.5), width: 1.5) : BorderSide.none,
+        ),
+      ),
+    );
+  }
+}
+
 // ── SPOTLIGHT HERO ─────────────────────────────────────────────────────────
 class _SpotlightHero extends StatefulWidget {
   final XtreamClient client;
@@ -842,7 +1118,6 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
     );
   }
 
-  // Phone hero (vertical)
   Widget _narrowHero(VodStream m, String poster, double rating, String year, String genre, String overview) {
     final s = uiScale(context);
     return Padding(
@@ -993,7 +1268,6 @@ class _SpotlightHeroState extends State<_SpotlightHero> {
 
     if (!isWide(context)) return _narrowHero(m, poster, rating, year, genre, overview);
 
-    // El alto ya NO se fuerza a 540 (que desbordaba en móvil landscape).
     final h = (MediaQuery.sizeOf(context).height * 0.62).clamp(260.0, 660.0);
     return SizedBox(
       height: h,
