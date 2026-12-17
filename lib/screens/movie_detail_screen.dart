@@ -9,6 +9,7 @@ import '../responsive.dart';
 import '../theme.dart';
 import '../playback.dart';
 import '../tmdb.dart';
+import '../widgets.dart';
 import '../xtream.dart';
 
 class MovieDetailScreen extends StatefulWidget {
@@ -173,14 +174,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           animation: Library.instance,
           builder: (_, __) {
             final fav = Library.instance.isFav(_ref().key);
-            return GestureDetector(
+            return FocusableTap(
               onTap: () => Library.instance.toggleFav(_ref()),
-              child: Container(
+              builder: (context, focused) => Container(
                 padding: EdgeInsets.all(15 * s),
                 decoration: BoxDecoration(
                   color: surfaceHi.withValues(alpha: 0.8),
                   borderRadius: BorderRadius.circular(16 * s),
-                  border: Border.all(color: line),
+                  border: Border.all(color: focused ? accent : line, width: focused ? 2 : 1),
                 ),
                 child: Icon(fav ? Icons.favorite_rounded : Icons.favorite_border_rounded, color: fav ? accent2 : textHi, size: 22 * s),
               ),
@@ -224,14 +225,14 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           inner = Icon(Icons.download_rounded, color: textHi, size: 22 * s);
           onTap = _download;
         }
-        return GestureDetector(
-          onTap: onTap,
-          child: Container(
+        return FocusableTap(
+          onTap: onTap ?? () {},
+          builder: (context, focused) => Container(
             padding: EdgeInsets.all(15 * s),
             decoration: BoxDecoration(
               color: surfaceHi.withValues(alpha: 0.8),
               borderRadius: BorderRadius.circular(16 * s),
-              border: Border.all(color: line),
+              border: Border.all(color: focused ? accent : line, width: focused ? 2 : 1),
             ),
             child: inner,
           ),
@@ -240,11 +241,19 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
     );
 
     Widget actions(bool expandPlay) {
-      final play = GestureDetector(
+      // Play es el PRIMER elemento focalizable y recibe autofocus:
+      // al entrar con mando, A reproduce directamente.
+      final play = FocusableTap(
+        autofocus: true,
         onTap: _play,
-        child: Container(
+        builder: (context, focused) => Container(
           padding: EdgeInsets.symmetric(horizontal: expandPlay ? 0 : 34 * s, vertical: 15 * s),
-          decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(16 * s), boxShadow: glow(accent, blur: 22, y: 8, a: 0.5)),
+          decoration: BoxDecoration(
+            color: accent,
+            borderRadius: BorderRadius.circular(16 * s),
+            boxShadow: glow(accent, blur: 22, y: 8, a: 0.5),
+            border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 2),
+          ),
           child: Row(mainAxisAlignment: MainAxisAlignment.center, mainAxisSize: MainAxisSize.min, children: [
             Icon(Icons.play_arrow_rounded, size: 24 * s, color: Colors.white),
             SizedBox(width: 6 * s),
@@ -261,11 +270,15 @@ class _MovieDetailScreenState extends State<MovieDetailScreen> {
           else
             play,
           if (t?.trailerUrl != null)
-            GestureDetector(
+            FocusableTap(
               onTap: _trailer,
-              child: Container(
+              builder: (context, focused) => Container(
                 padding: EdgeInsets.symmetric(horizontal: 18 * s, vertical: 15 * s),
-                decoration: BoxDecoration(color: surfaceHi.withValues(alpha: 0.8), borderRadius: BorderRadius.circular(16 * s), border: Border.all(color: line)),
+                decoration: BoxDecoration(
+                  color: surfaceHi.withValues(alpha: 0.8),
+                  borderRadius: BorderRadius.circular(16 * s),
+                  border: Border.all(color: focused ? accent : line, width: focused ? 2 : 1),
+                ),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.smart_display_rounded, color: accent, size: 22 * s),
                   SizedBox(width: 6 * s),

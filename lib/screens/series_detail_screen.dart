@@ -10,6 +10,7 @@ import '../playback.dart';
 import '../responsive.dart';
 import '../theme.dart';
 import '../tmdb.dart';
+import '../widgets.dart';
 import '../xtream.dart';
 
 class SeriesDetailScreen extends StatefulWidget {
@@ -219,11 +220,18 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                 Row(
                   children: [
                     if (eps.isNotEmpty)
-                      GestureDetector(
+                      // Play: primer focalizable + autofocus → A reproduce al entrar.
+                      FocusableTap(
+                        autofocus: true,
                         onTap: () => _playEpisodes(eps, 0, info),
-                        child: Container(
+                        builder: (context, focused) => Container(
                           padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 13),
-                          decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(14), boxShadow: glow(accent, a: 0.5)),
+                          decoration: BoxDecoration(
+                            color: accent,
+                            borderRadius: BorderRadius.circular(14),
+                            boxShadow: glow(accent, a: 0.5),
+                            border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 2),
+                          ),
                           child: const Row(mainAxisSize: MainAxisSize.min, children: [
                             Icon(Icons.play_arrow_rounded, size: 24, color: Colors.white),
                             SizedBox(width: 6),
@@ -233,14 +241,14 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
                       ),
                     if (_tmdb?.trailerUrl != null) ...[
                       const SizedBox(width: 12),
-                      GestureDetector(
+                      FocusableTap(
                         onTap: _trailer,
-                        child: Container(
+                        builder: (context, focused) => Container(
                           padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 13),
                           decoration: BoxDecoration(
                             color: Colors.black38,
                             borderRadius: BorderRadius.circular(14),
-                            border: Border.all(color: Colors.white24),
+                            border: Border.all(color: focused ? accent : Colors.white24, width: focused ? 2 : 1),
                           ),
                           child: const Row(mainAxisSize: MainAxisSize.min, children: [
                             Icon(Icons.smart_display_rounded, size: 22, color: Colors.white),
@@ -308,16 +316,19 @@ class _SeriesDetailScreenState extends State<SeriesDetailScreen> {
               itemBuilder: (_, i) {
                 final s = seasons[i];
                 final sel = s == active;
-                return GestureDetector(
+                return FocusableTap(
                   onTap: () => setState(() => _season = s),
-                  child: AnimatedContainer(
+                  builder: (context, focused) => AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
                     alignment: Alignment.center,
                     padding: const EdgeInsets.symmetric(horizontal: 18),
                     decoration: BoxDecoration(
                       color: sel ? accent : surfaceHi.withValues(alpha: 0.6),
                       borderRadius: BorderRadius.circular(13),
-                      border: Border.all(color: sel ? Colors.transparent : line),
+                      border: Border.all(
+                        color: sel ? Colors.transparent : (focused ? accent : line),
+                        width: focused && !sel ? 2 : 1,
+                      ),
                     ),
                     child: Text('Season $s', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: sel ? Colors.white : muted)),
                   ),
@@ -355,11 +366,15 @@ class _EpisodeTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final img = ep.image.isNotEmpty ? ep.image : fallback;
     final title = ep.title.isEmpty ? 'Episode ${ep.episodeNum}' : ep.title;
-    return GestureDetector(
+    return FocusableTap(
       onTap: onTap,
-      child: Container(
+      builder: (context, focused) => Container(
         padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(color: surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: line)),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: focused ? accent : line, width: focused ? 2 : 1),
+        ),
         child: Row(
           children: [
             ClipRRect(
@@ -413,16 +428,16 @@ class _EpisodeTile extends StatelessWidget {
                   );
                 }
                 if (d?.status == DlStatus.downloading) {
-                  return GestureDetector(
+                  return FocusableTap(
                     onTap: () => Downloads.instance.pause('ep:${ep.id}'),
-                    child: Padding(
+                    builder: (context, f2) => Padding(
                       padding: const EdgeInsets.only(left: 4),
                       child: SizedBox(
                         width: 22,
                         height: 22,
                         child: Stack(alignment: Alignment.center, children: [
                           CircularProgressIndicator(value: d!.total > 0 ? d.progress : null, strokeWidth: 2.2, color: accent),
-                          Icon(Icons.pause_rounded, size: 11, color: muted),
+                          Icon(Icons.pause_rounded, size: 11, color: f2 ? accent : muted),
                         ]),
                       ),
                     ),

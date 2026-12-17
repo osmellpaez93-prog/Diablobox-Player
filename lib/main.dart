@@ -64,7 +64,7 @@ class DiabloBoxApp extends StatelessWidget {
         final accent = ThemeController.instance.accent.value;
         final platform = MediaQuery.maybePlatformBrightnessOf(context) ?? Brightness.dark;
         resolvePalette(mode, platform);
-        return MaterialApp(
+        final app = MaterialApp(
           title: 'DiabloBox Player',
           debugShowCheckedModeBanner: false,
           navigatorKey: rootNavKey,
@@ -89,6 +89,15 @@ class DiabloBoxApp extends StatelessWidget {
           ),
           home: _Gate(),
         );
+        // Workaround del bug del engine Windows (flutter/flutter#182444):
+        // Tooltip + ListView corrompen el AXTree del puente de accesibilidad y
+        // spamean "Failed to update ui::AXTree". En Windows no usamos lectores
+        // de pantalla (app de TV/mando), así que excluimos semantics ahí.
+        // Android/iOS conservan semantics (TalkBack/VoiceOver).
+        if (!kIsWeb && Platform.isWindows) {
+          return ExcludeSemantics(excluding: true, child: app);
+        }
+        return app;
       },
     );
   }
@@ -114,10 +123,10 @@ class _GateState extends State<_Gate> with WidgetsBindingObserver {
     ThemeController.instance.load();
     Downloads.instance.load();
     Recorder.instance.load();
-    
+
     // Inicializar servicio de gamepad (solo en desktop)
     GamepadService.instance.init();
-    
+
     Store.active().then((c) => setState(() {
           _creds = c;
           _loading = false;

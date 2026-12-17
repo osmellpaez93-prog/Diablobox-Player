@@ -22,18 +22,14 @@ class GuideScreen extends StatefulWidget {
 
 class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClientMixin {
   // ─── Tamaños proporcionales ────────────────────────────────────────────
-  // Escala con el ALTO de pantalla (landscape móvil = cuello de botella).
-  // Mínimo 0.50 para que en móvil landscape la top zone y el logo se reduzcan
-  // de verdad y quede sitio visible para la lista/descripción de canales.
   double get _scale => (MediaQuery.sizeOf(context).height / 800).clamp(0.50, 1.25).toDouble();
-  bool get _compact => _scale < 0.72; // móvil landscape / pantalla baja
+  bool get _compact => _scale < 0.72;
 
   double get _rowH => (64 * _scale).clamp(38.0, 64.0).toDouble();
   double get _headH => (40 * _scale).clamp(24.0, 40.0).toDouble();
   double get _sideW => (232 * _scale).clamp(120.0, 232.0).toDouble();
   double get _chanW => (200 * _scale).clamp(110.0, 200.0).toDouble();
   double get _pxMin => (2.2 * _scale).clamp(1.0, 2.2).toDouble();
-  // La top zone ya NO es 232 en móvil: baja a ~110-150 para liberar el grid.
   double get _topZoneH => (232 * _scale).clamp(112.0, 232.0).toDouble();
   double get _logoSize => (120 * _scale).clamp(44.0, 120.0).toDouble();
 
@@ -197,7 +193,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
     final pulse = isRec && (DateTime.now().millisecondsSinceEpoch ~/ 600).isOdd;
     final sc = _scale;
 
-    return GestureDetector(
+    return FocusableTap(
       onTap: () {
         if (isRec) {
           Recorder.instance.stop(active.id);
@@ -212,7 +208,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
           );
         }
       },
-      child: AnimatedContainer(
+      builder: (context, focused) => AnimatedContainer(
         duration: const Duration(milliseconds: 300),
         padding: EdgeInsets.symmetric(horizontal: 12 * sc, vertical: 7 * sc),
         decoration: BoxDecoration(
@@ -223,8 +219,14 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
                   : accent.withValues(alpha: 0.15),
           borderRadius: BorderRadius.circular(10 * sc),
           border: Border.all(
-            color: hasError ? Colors.redAccent : isRec ? Colors.redAccent : accent.withValues(alpha: 0.5),
-            width: isRec ? 1.5 : 1,
+            color: focused
+                ? accent
+                : hasError
+                    ? Colors.redAccent
+                    : isRec
+                        ? Colors.redAccent
+                        : accent.withValues(alpha: 0.5),
+            width: focused ? 2 : (isRec ? 1.5 : 1),
           ),
           boxShadow: isRec
               ? [BoxShadow(color: Colors.redAccent.withValues(alpha: 0.4), blurRadius: 8 * sc, spreadRadius: -2)]
@@ -346,8 +348,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
   Widget _catTile(String? id, String name) {
     final sc = _scale;
     final sel = _cat == id;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return FocusableTap(
       onTap: () {
         if (_cat == id) return;
         setState(() {
@@ -356,13 +357,20 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
           _channels = _load();
         });
       },
-      child: Container(
+      builder: (context, focused) => Container(
         margin: EdgeInsets.symmetric(vertical: 2 * sc),
         padding: EdgeInsets.symmetric(horizontal: 10 * sc, vertical: 9 * sc),
         decoration: BoxDecoration(
           color: sel ? accent.withValues(alpha: 0.16) : Colors.transparent,
           borderRadius: BorderRadius.circular(10 * sc),
-          border: sel ? Border.all(color: accent.withValues(alpha: 0.5)) : null,
+          border: Border.all(
+            color: sel
+                ? accent.withValues(alpha: 0.5)
+                : focused
+                    ? accent
+                    : Colors.transparent,
+            width: focused && !sel ? 2 : 1,
+          ),
         ),
         child: Text(name,
             maxLines: 1,
@@ -393,7 +401,6 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         height: _topZoneH,
         child: Row(
           children: [
-            // En pantallas bajas el preview se encoge más para dejar ver el info.
             Expanded(flex: _compact ? 5 : 3, child: _preview()),
             Container(width: 1, color: line),
             Expanded(flex: _compact ? 4 : 2, child: _infoPanel()),
@@ -401,8 +408,6 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
         ),
       );
 
-  // Preview: muestra el Video real cuando hay media reproduciéndose
-  // (el PlayerHost está minimizado y no renderiza su propio Video).
   Widget _preview() {
     final s = _selected;
     final sc = _scale;
@@ -641,14 +646,14 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
 
   Widget _toolBtn(String label, IconData ic, VoidCallback onTap) {
     final sc = _scale;
-    return GestureDetector(
+    return FocusableTap(
       onTap: onTap,
-      child: Container(
+      builder: (context, focused) => Container(
         padding: EdgeInsets.symmetric(horizontal: 12 * sc, vertical: 8 * sc),
         decoration: BoxDecoration(
             color: accent.withValues(alpha: 0.15),
             borderRadius: BorderRadius.circular(10 * sc),
-            border: Border.all(color: accent.withValues(alpha: 0.5))),
+            border: Border.all(color: focused ? accent : accent.withValues(alpha: 0.5), width: focused ? 2 : 1)),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(ic, size: 15 * sc, color: accent),
           SizedBox(width: 6 * sc),
@@ -778,10 +783,9 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
     final sc = _scale;
     final sel = _selected?.streamId == s.streamId;
     final logo = 40 * sc;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return FocusableTap(
       onTap: onTap,
-      child: Container(
+      builder: (context, focused) => Container(
         color: sel ? accent.withValues(alpha: 0.12) : null,
         padding: EdgeInsets.symmetric(horizontal: 8 * sc, vertical: 4 * sc),
         child: Row(children: [
@@ -806,6 +810,12 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
                 style: TextStyle(fontSize: _smallFont, fontWeight: sel ? FontWeight.w800 : FontWeight.w600)),
           ),
           if (s.hasArchive) Icon(Icons.history_rounded, size: 13 * sc, color: subtle),
+          if (focused && !sel)
+            Container(
+              width: 3,
+              height: logo,
+              decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(2)),
+            ),
         ]),
       ),
     );
@@ -841,7 +851,7 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
   Widget _block(LiveStream s, EpgEntry e) {
     final sc = _scale;
     final canWatch = _canCatchUp(s, e);
-    return GestureDetector(
+    return FocusableTap(
       onTap: () {
         if (e.isNow) {
           setState(() => _selected = s);
@@ -853,12 +863,15 @@ class _GuideScreenState extends State<GuideScreen> with AutomaticKeepAliveClient
           _showSchedule(s);
         }
       },
-      child: Container(
+      builder: (context, focused) => Container(
         padding: EdgeInsets.symmetric(horizontal: 8 * sc),
         decoration: BoxDecoration(
           color: e.isNow ? accent.withValues(alpha: 0.22) : surfaceHi.withValues(alpha: 0.8),
           borderRadius: BorderRadius.circular(8 * sc),
-          border: Border.all(color: e.isNow ? accent.withValues(alpha: 0.7) : line),
+          border: Border.all(
+            color: focused ? accent : (e.isNow ? accent.withValues(alpha: 0.7) : line),
+            width: focused ? 2 : 1,
+          ),
         ),
         child: Stack(children: [
           Padding(
@@ -1011,11 +1024,15 @@ class _ScheduleSheet extends StatelessWidget {
                                   child: Icon(Icons.circle, size: 9, color: accent),
                                 )
                               else if (canWatch)
-                                GestureDetector(
+                                FocusableTap(
                                   onTap: () => onWatch(e),
-                                  child: Container(
+                                  builder: (context, focused) => Container(
                                     padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                                    decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(10)),
+                                    decoration: BoxDecoration(
+                                      color: accent,
+                                      borderRadius: BorderRadius.circular(10),
+                                      border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 2),
+                                    ),
                                     child: const Row(mainAxisSize: MainAxisSize.min, children: [
                                       Icon(Icons.play_arrow_rounded, color: Colors.white, size: 16),
                                       SizedBox(width: 3),

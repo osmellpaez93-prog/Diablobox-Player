@@ -14,6 +14,8 @@ import '../playback.dart';
 import '../session.dart';
 import '../split.dart';
 import '../services/open_subtitles_service.dart';
+import '../gamepad/gamepad_service.dart';
+import '../widgets.dart';
 import 'split_picker.dart';
 import '../theme.dart';
 
@@ -83,6 +85,10 @@ class _PlayerHostState extends State<PlayerHost> {
   // mini position
   Offset? _miniPos;
 
+  // gamepad (desktop). En Android el servicio no emite nada: allí el mando
+  // llega como teclas y lo maneja _onKey.
+  StreamSubscription<GamepadAction>? _gpSub;
+
   static final bool _isDesktop =
       !kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux);
   static final bool _isAndroid = !kIsWeb && Platform.isAndroid;
@@ -100,6 +106,7 @@ class _PlayerHostState extends State<PlayerHost> {
     Pip.instance.init();
     Pip.instance.active.addListener(_onPip);
     ScreenBrightness.instance.current.then((b) => _curBri = b).catchError((_) => _curBri = 0.5);
+    _gpSub = GamepadService.instance.actions.listen(_onGamepad);
   }
 
   @override
@@ -108,6 +115,7 @@ class _PlayerHostState extends State<PlayerHost> {
     sc.removeListener(_onSplit);
     _pcPlaySub?.cancel();
     _scPlaySub?.cancel();
+    _gpSub?.cancel();
     Pip.instance.active.removeListener(_onPip);
     _hideTimer?.cancel();
     _hudTimer?.cancel();
@@ -518,6 +526,111 @@ class _PlayerHostState extends State<PlayerHost> {
     if (!_muted && _curVol == 0) _curVol = 100;
     pc.player!.setVolume(_muted ? 0 : _curVol);
     setState(() {});
+  }
+
+  // ---- gamepad (FASE 3) ----
+  void _gpMoveFocus(TraversalDirection d) {
+    final f = FocusManager.instance.primaryFocus;
+    if (f != null) f.focusInDirection(d);
+  }
+
+  void _gpActivate() {
+    final ctx = FocusManager.instance.primaryFocus?.context;
+    if (ctx != null) Actions.maybeInvoke(ctx, const ActivateIntent());
+  }
+
+  void _gpVolume(double delta) {
+    _setVolume((_muted ? 0 : _curVol) + delta);
+    _flashHud('${_curVol.round()}%', _curVol == 0 ? Icons.volume_off_rounded : Icons.volume_up_rounded,
+        value: _curVol / 100);
+  }
+
+  void _onGamepad(GamepadAction a) {
+    if (!mounted || !pc.hasMedia || pc.minimized) return;
+    if (Pip.instance.active.value) return;
+    // TextField enfocado (buscador de OpenSubtitles): no interferir salvo B.
+    final primary = FocusManager.instance.primaryFocus;
+    final inText = primary?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+    if (inText && a != GamepadAction.back) return;
+
+    // Panel abierto: cruceta mueve foco, A activa, B cierra.
+    if (_panelKind != null) {
+      switch (a) {
+        case GamepadAction.up:
+          _gpMoveFocus(TraversalDirection.up);
+        case GamepadAction.down:
+          _gpMoveFocus(TraversalDirection.down);
+        case GamepadAction.left:
+          _gpMoveFocus(TraversalDirection.left);
+        case GamepadAction.right:
+          _gpMoveFocus(TraversalDirection.right);
+        case GamepadAction.select:
+          _gpActivate();
+        case GamepadAction.back:
+          _closePanel();
+        case GamepadAction.volUp:
+          _gpVolume(5);
+        case GamepadAction.volDown:
+          _gpVolume(-5);
+        default:
+          break;
+      }
+      return;
+    }
+
+    switch (a) {
+      case GamepadAction.select:
+        if (!_controls) {
+          setState(() => _controls = true);
+        } else {
+          pc.player!.playOrPause();
+        }
+        _scheduleHide();
+      case GamepadAction.back:
+        _minimize();
+      case GamepadAction.fullscreen:
+        _toggleFullscreen();
+      case GamepadAction.subtitles:
+        _pickSubtitles();
+      case GamepadAction.settings:
+      case GamepadAction.search:
+        _openSettings();
+      case GamepadAction.menu:
+        _tap();
+      case GamepadAction.left:
+        if (!_isLive) {
+          _seekBy(-10);
+          _flashHud('−10s', Icons.replay_10_rounded);
+        } else if (_hasPrev) {
+          _go(pc.index - 1);
+        }
+      case GamepadAction.right:
+        if (!_isLive) {
+          _seekBy(10);
+          _flashHud('+10s', Icons.forward_10_rounded);
+        } else if (_hasNext) {
+          _go(pc.index + 1);
+        }
+      case GamepadAction.up:
+        setState(() => _controls = true);
+        _scheduleHide();
+      case GamepadAction.down:
+        _minimize();
+      case GamepadAction.tabPrev:
+      case GamepadAction.prev:
+        if (_hasPrev) _go(pc.index - 1);
+      case GamepadAction.tabNext:
+      case GamepadAction.next:
+        if (_hasNext) _go(pc.index + 1);
+      case GamepadAction.volUp:
+        _gpVolume(5);
+      case GamepadAction.volDown:
+        _gpVolume(-5);
+      case GamepadAction.mute:
+        _toggleMute();
+      default:
+        break;
+    }
   }
 
   // ---- build ----
@@ -1374,32 +1487,37 @@ class _PlayerHostState extends State<PlayerHost> {
                 child: Material(
                   type: MaterialType.transparency,
                   child: SafeArea(
-                    child: DefaultTextStyle.merge(
-                      style: const TextStyle(color: Colors.white),
-                      child: IconTheme.merge(
-                        data: const IconThemeData(color: Colors.white),
-                        child: ListTileTheme(
-                          data: const ListTileThemeData(textColor: Colors.white, iconColor: Colors.white),
-                        child: _panelKind == 'split'
-                            ? (activeClient == null
-                                ? const Center(child: Text('Not available.', style: TextStyle(color: Colors.white54)))
-                                : SplitPicker(
-                                    client: activeClient!,
-                                    onPick: (it) {
-                                      _closePanel();
-                                      _openSplitWith(it);
-                                    },
-                                  ))
-                            : ScrollConfiguration(
-                                behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-                                child: SingleChildScrollView(
-                                  child: _panelKind == 'subs'
-                                      ? _subsContent()
-                                      : _panelKind == 'opensub'
-                                          ? _openSubContent()
-                                          : _settingsContent(),
-                                ),
-                              ),
+                    // FocusScope con autofocus: al abrir el panel el foco entra
+                    // solo, y la cruceta del mando recorre sus controles.
+                    child: FocusScope(
+                      autofocus: true,
+                      child: DefaultTextStyle.merge(
+                        style: const TextStyle(color: Colors.white),
+                        child: IconTheme.merge(
+                          data: const IconThemeData(color: Colors.white),
+                          child: ListTileTheme(
+                            data: const ListTileThemeData(textColor: Colors.white, iconColor: Colors.white),
+                            child: _panelKind == 'split'
+                                ? (activeClient == null
+                                    ? const Center(child: Text('Not available.', style: TextStyle(color: Colors.white54)))
+                                    : SplitPicker(
+                                        client: activeClient!,
+                                        onPick: (it) {
+                                          _closePanel();
+                                          _openSplitWith(it);
+                                        },
+                                      ))
+                                : ScrollConfiguration(
+                                    behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+                                    child: SingleChildScrollView(
+                                      child: _panelKind == 'subs'
+                                          ? _subsContent()
+                                          : _panelKind == 'opensub'
+                                              ? _openSubContent()
+                                              : _settingsContent(),
+                                    ),
+                                  ),
+                          ),
                         ),
                       ),
                     ),
@@ -1584,26 +1702,23 @@ class _PlayerHostState extends State<PlayerHost> {
         _settingLabel('OpenSubtitles'),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: _openOpenSub,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: accent.withValues(alpha: 0.5)),
-                ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: const [
-                    Icon(Icons.language_rounded, size: 18, color: Colors.white),
-                    SizedBox(width: 8),
-                    Text('Search subtitles online', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
-                  ],
-                ),
+          child: FocusableTap(
+            onTap: _openOpenSub,
+            builder: (context, focused) => Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              decoration: BoxDecoration(
+                color: accent.withValues(alpha: 0.16),
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: focused ? Colors.white : accent.withValues(alpha: 0.5), width: focused ? 2 : 1),
+              ),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: const [
+                  Icon(Icons.language_rounded, size: 18, color: Colors.white),
+                  SizedBox(width: 8),
+                  Text('Search subtitles online', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Colors.white)),
+                ],
               ),
             ),
           ),
@@ -1625,33 +1740,32 @@ class _PlayerHostState extends State<PlayerHost> {
           runSpacing: 8,
           children: [
             for (final (label, sel, onTap) in chips)
-              MouseRegion(
-                cursor: SystemMouseCursors.click,
-                child: GestureDetector(
-                  onTap: onTap,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
-                    decoration: BoxDecoration(
-                      color: sel ? accent : Colors.white.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    child: Text(label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: sel ? Colors.white : Colors.white70)),
+              FocusableTap(
+                onTap: onTap,
+                builder: (context, focused) => Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: sel ? accent : Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 2),
                   ),
+                  child: Text(label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: sel ? Colors.white : Colors.white70)),
                 ),
               ),
           ],
         ),
       );
 
-  Widget _stepBtn(IconData icon, VoidCallback onTap) => MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(color: Colors.white.withValues(alpha: 0.14), shape: BoxShape.circle),
-            child: Icon(icon, color: accent, size: 22),
+  Widget _stepBtn(IconData icon, VoidCallback onTap) => FocusableTap(
+        onTap: onTap,
+        builder: (context, focused) => Container(
+          padding: const EdgeInsets.all(8),
+          decoration: BoxDecoration(
+            color: Colors.white.withValues(alpha: 0.14),
+            shape: BoxShape.circle,
+            border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 2),
           ),
+          child: Icon(icon, color: accent, size: 22),
         ),
       );
 
@@ -1807,22 +1921,20 @@ class _OpenSubPanelState extends State<_OpenSubPanel> {
             runSpacing: 8,
             children: [
               for (final (code, name) in _langs)
-                MouseRegion(
-                  cursor: SystemMouseCursors.click,
-                  child: GestureDetector(
-                    onTap: () => setState(() => _lang = code),
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                      decoration: BoxDecoration(
-                        color: _lang == code ? accent : Colors.white.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text(name,
-                          style: TextStyle(
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12.5,
-                              color: _lang == code ? Colors.white : Colors.white70)),
+                FocusableTap(
+                  onTap: () => setState(() => _lang = code),
+                  builder: (context, focused) => Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                    decoration: BoxDecoration(
+                      color: _lang == code ? accent : Colors.white.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 2),
                     ),
+                    child: Text(name,
+                        style: TextStyle(
+                            fontWeight: FontWeight.w700,
+                            fontSize: 12.5,
+                            color: _lang == code ? Colors.white : Colors.white70)),
                   ),
                 ),
             ],
@@ -1831,26 +1943,24 @@ class _OpenSubPanelState extends State<_OpenSubPanel> {
         const SizedBox(height: 14),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: MouseRegion(
-            cursor: SystemMouseCursors.click,
-            child: GestureDetector(
-              onTap: _loading ? null : _search,
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.symmetric(vertical: 13),
-                decoration: BoxDecoration(
-                  color: _loading ? Colors.white.withValues(alpha: 0.08) : accent,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Center(
-                  child: _loading
-                      ? SizedBox(
-                          width: 20,
-                          height: 20,
-                          child: CircularProgressIndicator(strokeWidth: 2.4, color: accent),
-                        )
-                      : const Text('Search', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 13.5)),
-                ),
+          child: FocusableTap(
+            onTap: _loading ? () {} : _search,
+            builder: (context, focused) => Container(
+              width: double.infinity,
+              padding: const EdgeInsets.symmetric(vertical: 13),
+              decoration: BoxDecoration(
+                color: _loading ? Colors.white.withValues(alpha: 0.08) : accent,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: focused ? Colors.white : Colors.transparent, width: 2),
+              ),
+              child: Center(
+                child: _loading
+                    ? SizedBox(
+                        width: 20,
+                        height: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2.4, color: accent),
+                      )
+                    : const Text('Search', style: TextStyle(fontWeight: FontWeight.w800, color: Colors.white, fontSize: 13.5)),
               ),
             ),
           ),
