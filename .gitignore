@@ -1,6 +1,4 @@
-﻿# Flutter/Dart/Pub related
-**/doc/api/
-**/ios/Flutter/.last_build_id
+﻿# Flutter/Dart/Pub
 .dart_tool/
 .flutter-plugins
 .flutter-plugins-dependencies
@@ -11,21 +9,13 @@
 .idea/
 .vscode/
 
-# Symbolication related
-app.*.symbols
-
-# Obfuscation related
-app.*.map.json
-
-# Android Studio will place build artifacts here
+# Build artifacts
+/windows/flutter/ephemeral/
+/windows/x64/
+/windows/Win32/
 /android/app/debug
 /android/app/profile
 /android/app/release
 
-# Windows build artifacts
-/windows/flutter/ephemeral/
-/windows/x64/
-/windows/Win32/
-
-# Data folder (grabaciones, etc)
+# Data
 /data/
