@@ -275,7 +275,7 @@ class _SidebarState extends State<_Sidebar> {
             final showExpanded = _open && constraints.maxWidth > _collapsedW + _expandThreshold;
             return Row(
               children: [
-                SizedBox(width: _collapsedW, child: Center(child: DBMark(size: 20))),
+                SizedBox(width: _collapsedW, child: Center(child: DBMark(size: 40))),
                 if (showExpanded)
                   Expanded(
                     child: Padding(

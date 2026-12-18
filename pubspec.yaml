@@ -54,7 +54,7 @@ flutter:
 
   assets:
     - assets/demo/
-    # Si tienes el loader Lottie, descomenta:
+    - assets/icon/
 
   fonts:
     - family: SpaceGrotesk
@@ -71,18 +71,15 @@ flutter:
       fonts:
         - asset: assets/fonts/inter/Inter-Variable.ttf
 
-# Configuración de iconos para todas las plataformas
+# Iconos: solo Android + Windows (ios/macos eliminados del proyecto).
 flutter_launcher_icons:
   android: true
-  ios: true
-  macos:
-    generate: true
-    image_path: "assets/icon/diablobox_icon.png"
+  ios: false
+  min_sdk_android: 21
   windows:
     generate: true
     image_path: "assets/icon/diablobox_icon.png"
     icon_size: 256
-  remove_alpha_ios: true
   image_path: "assets/icon/diablobox_icon.png"
   adaptive_icon_background: "#080A0B"
   adaptive_icon_foreground: "assets/icon/diablobox_foreground.png"

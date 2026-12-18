@@ -108,8 +108,7 @@ class _FocusableTapState extends State<FocusableTap> {
   }
 }
 
-/// The DiabloBox wordmark: a violet play-beam mark + "DB Player" in SpaceGrotesk.
-/// Rendered natively (not from SVG) so the font renders reliably and it adapts to theme.
+/// The DiabloBox wordmark: logo image + name in SpaceGrotesk.
 class Wordmark extends StatelessWidget {
   final double size; // text font size
   const Wordmark({super.key, this.size = 34});
@@ -119,9 +118,15 @@ class Wordmark extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        CustomPaint(size: Size(size * 0.66, size * 0.92), painter: _BeamMark(accent)),
+        Image.asset(
+          'assets/icon/diablobox_icon.png',
+          width: size * 0.95,
+          height: size * 0.95,
+          fit: BoxFit.contain,
+          filterQuality: FilterQuality.medium,
+        ),
         SizedBox(width: size * 0.26),
-        Text('DB Player',
+        Text('DiabloBox',
             style: TextStyle(
                 fontFamily: 'SpaceGrotesk',
                 fontSize: size,
@@ -134,40 +139,18 @@ class Wordmark extends StatelessWidget {
   }
 }
 
-/// Just the beam mark (no wordmark) — used where space is tight (collapsed rail).
+/// Just the logo mark (no wordmark) — used where space is tight (collapsed rail).
 class DBMark extends StatelessWidget {
   final double size; // height of the mark
   const DBMark({super.key, this.size = 24});
   @override
-  Widget build(BuildContext context) => CustomPaint(size: Size(size * 0.72, size), painter: _BeamMark(accent));
-}
-
-/// A right-pointing play triangle with an accent underline (matches the icon).
-class _BeamMark extends CustomPainter {
-  final Color color;
-  _BeamMark(this.color);
-  @override
-  void paint(Canvas canvas, Size size) {
-    final p = Paint()
-      ..color = color
-      ..isAntiAlias = true;
-    final w = size.width, h = size.height;
-    final triH = h * 0.74;
-    final tri = Path()
-      ..moveTo(0, 0)
-      ..lineTo(0, triH)
-      ..lineTo(w, triH / 2)
-      ..close();
-    canvas.drawPath(tri, p);
-    final barTop = h * 0.85;
-    canvas.drawRRect(
-      RRect.fromLTRBR(0, barTop, w * 0.86, h, Radius.circular(h * 0.06)),
-      p,
-    );
-  }
-
-  @override
-  bool shouldRepaint(_BeamMark old) => old.color != color;
+  Widget build(BuildContext context) => Image.asset(
+        'assets/icon/diablobox_icon.png',
+        width: size,
+        height: size,
+        fit: BoxFit.contain,
+        filterQuality: FilterQuality.medium,
+      );
 }
 
 /// Subtle scale-up on mouse hover (desktop affordance; no-op on touch).
@@ -795,7 +778,6 @@ class ActionButtons extends StatelessWidget {
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Ver button (primary)
         PillButton(
           icon: isNow ? Icons.play_arrow_rounded : Icons.schedule_rounded,
           label: isNow ? 'Ver' : 'Próximo',
@@ -803,7 +785,6 @@ class ActionButtons extends StatelessWidget {
           filled: true,
         ),
         const SizedBox(height: 8),
-        // Grabar button (glass)
         PillButton(
           icon: Icons.fiber_manual_record_rounded,
           label: 'Grabar',
@@ -811,7 +792,6 @@ class ActionButtons extends StatelessWidget {
           filled: false,
         ),
         const SizedBox(height: 8),
-        // Favorito button (glass)
         PillButton(
           icon: Icons.star_rounded,
           label: 'Favorito',
@@ -823,7 +803,7 @@ class ActionButtons extends StatelessWidget {
   }
 }
 
-/// Enriched live channel card with EPG info and lateral preview on hover
+/// Enriched live channel card with EPG info and lateral preview on hover.
 class LiveCard extends StatefulWidget {
   final LiveStream channel;
   final int index;
@@ -853,7 +833,11 @@ class _LiveCardState extends State<LiveCard> {
     final nextEpg = widget.nextEpg;
     final isLive = nowEpg?.isNow ?? false;
     final progTitle = isLive ? (nowEpg?.title ?? 'Live now') : (nowEpg?.title ?? nextEpg?.title ?? '');
-    final progTime = isLive ? '' : (nowEpg != null ? '${_hhmm(nowEpg.start)} - ${_hhmm(nowEpg.end)}' : (nextEpg != null ? '${_hhmm(nextEpg.start)} - ${_hhmm(nextEpg.end)}' : ''));
+    final progTime = isLive
+        ? ''
+        : (nowEpg != null
+            ? '${_hhmm(nowEpg.start)} - ${_hhmm(nowEpg.end)}'
+            : (nextEpg != null ? '${_hhmm(nextEpg.start)} - ${_hhmm(nextEpg.end)}' : ''));
 
     return MouseRegion(
       onEnter: (_) => setState(() => _hover = true),
@@ -875,7 +859,6 @@ class _LiveCardState extends State<LiveCard> {
             ),
             child: Stack(
               children: [
-                // Main card
                 Container(
                   width: 180,
                   padding: const EdgeInsets.all(12),
@@ -892,7 +875,6 @@ class _LiveCardState extends State<LiveCard> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      // Channel logo
                       AspectRatio(
                         aspectRatio: 1,
                         child: ClipRRect(
@@ -908,13 +890,11 @@ class _LiveCardState extends State<LiveCard> {
                         ),
                       ),
                       const SizedBox(height: 8),
-                      // Channel name
                       Text(c.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700)),
                       const SizedBox(height: 6),
-                      // LIVE badge
                       if (isLive)
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
@@ -927,17 +907,14 @@ class _LiveCardState extends State<LiveCard> {
                           ]),
                         ),
                       const SizedBox(height: 8),
-                      // Current/Next program info
                       if (progTitle.isNotEmpty) ...[
                         Text(progTitle,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                             style: TextStyle(fontSize: 11, color: textHi, fontWeight: FontWeight.w600)),
-                        if (progTime.isNotEmpty)
-                          Text(progTime, style: TextStyle(fontSize: 10, color: subtle)),
+                        if (progTime.isNotEmpty) Text(progTime, style: TextStyle(fontSize: 10, color: subtle)),
                       ],
                       const SizedBox(height: 6),
-                      // Quality badges
                       Wrap(
                         spacing: 4,
                         children: [
@@ -947,7 +924,6 @@ class _LiveCardState extends State<LiveCard> {
                     ],
                   ),
                 ),
-                // Lateral EPG preview on hover
                 if (_hover && (nowEpg != null || nextEpg != null))
                   _EpgPreviewPopup(
                     channel: c,
@@ -972,17 +948,13 @@ class _LiveCardState extends State<LiveCard> {
   }
 
   Widget _miniBadge(String label, {Color? color}) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
-    decoration: BoxDecoration(color: color ?? surfaceHi, borderRadius: BorderRadius.circular(6), border: Border.all(color: line)),
-    child: Text(label, style: TextStyle(fontSize: 8, fontWeight: FontWeight.w600, color: color ?? textHi)),
-  );
-
-  EpgEntry? _getAfterNextEpg() {
-    return null;
-  }
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+        decoration: BoxDecoration(color: color ?? surfaceHi, borderRadius: BorderRadius.circular(6), border: Border.all(color: line)),
+        child: Text(label, style: TextStyle(fontSize: 8, fontWeight: FontWeight.w600, color: color ?? textHi)),
+      );
 }
 
-/// Lateral EPG preview popup showing current, next, and after-next programs
+/// Lateral EPG preview popup showing current, next, and after-next programs.
 class _EpgPreviewPopup extends StatelessWidget {
   final LiveStream channel;
   final EpgEntry? nowEpg;
@@ -1001,28 +973,13 @@ class _EpgPreviewPopup extends StatelessWidget {
     final entries = <Widget>[];
 
     if (nowEpg != null) {
-      entries.add(_EpgPreviewItem(
-        entry: nowEpg,
-        label: 'AHORA',
-        isNow: true,
-        channel: channel,
-      ));
+      entries.add(_EpgPreviewItem(entry: nowEpg, label: 'AHORA', isNow: true, channel: channel));
     }
     if (nextEpg != null) {
-      entries.add(_EpgPreviewItem(
-        entry: nextEpg,
-        label: 'PRÓXIMO',
-        isNow: false,
-        channel: channel,
-      ));
+      entries.add(_EpgPreviewItem(entry: nextEpg, label: 'PRÓXIMO', isNow: false, channel: channel));
     }
     if (afterNextEpg != null) {
-      entries.add(_EpgPreviewItem(
-        entry: afterNextEpg,
-        label: 'DESPUÉS',
-        isNow: false,
-        channel: channel,
-      ));
+      entries.add(_EpgPreviewItem(entry: afterNextEpg, label: 'DESPUÉS', isNow: false, channel: channel));
     }
 
     if (entries.isEmpty) return const SizedBox.shrink();
@@ -1119,12 +1076,9 @@ class _EpgPreviewItem extends StatelessWidget {
           const SizedBox(height: 8),
           Row(
             children: [
-              if (e.isNow && channel.hasArchive)
-                _miniActionBtn('Ver desde inicio', Icons.replay_rounded),
-              if (!e.isNow)
-                _miniActionBtn('Recordar', Icons.notifications_rounded),
-              if (e.isPast && channel.hasArchive)
-                _miniActionBtn('Catch-up', Icons.history_rounded),
+              if (e.isNow && channel.hasArchive) _miniActionBtn('Ver desde inicio', Icons.replay_rounded),
+              if (!e.isNow) _miniActionBtn('Recordar', Icons.notifications_rounded),
+              if (e.isPast && channel.hasArchive) _miniActionBtn('Catch-up', Icons.history_rounded),
             ],
           ),
         ],
@@ -1133,13 +1087,13 @@ class _EpgPreviewItem extends StatelessWidget {
   }
 
   Widget _miniActionBtn(String label, IconData icon) => Container(
-    margin: const EdgeInsets.only(right: 6),
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-    decoration: BoxDecoration(color: accent.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8), border: Border.all(color: accent.withValues(alpha: 0.3))),
-    child: Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 12, color: accent),
-      const SizedBox(width: 4),
-      Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: accent)),
-    ]),
-  );
+        margin: const EdgeInsets.only(right: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(color: accent.withValues(alpha: 0.15), borderRadius: BorderRadius.circular(8), border: Border.all(color: accent.withValues(alpha: 0.3))),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(icon, size: 12, color: accent),
+          const SizedBox(width: 4),
+          Text(label, style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: accent)),
+        ]),
+      );
 }
