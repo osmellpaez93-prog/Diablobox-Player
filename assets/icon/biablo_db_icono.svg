@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="247 141 760 760" role="img" aria-label="Monograma DB">
+  <defs>
+    <linearGradient id="db" gradientUnits="userSpaceOnUse" x1="394" y1="550" x2="873" y2="550">
+      <stop offset="0" stop-color="#9A0EF0"/>
+      <stop offset=".25" stop-color="#7053F8"/>
+      <stop offset=".52" stop-color="#349BF5"/>
+      <stop offset=".8" stop-color="#0DDBF3"/>
+      <stop offset="1" stop-color="#00FBF9"/>
+    </linearGradient>
+  </defs>
+  <path fill="#0A112B" stroke="#514CF7" stroke-width="6.5" stroke-linejoin="round" d="M383 183 C335 208 282 258 282 316 V763 C282 816 324 859 376 859 H878 C930 859 972 816 972 763 V316 C972 258 919 208 870 183 C890 238 859 276 819 276 H435 C395 276 364 238 383 183 Z"/>
+  <path fill="url(#db)" fill-rule="evenodd" d="M436 364 H484 C551 364 612 407 638 469 C632 423 607 390 563 366 H758 C815 366 853 407 853 463 C853 492 842 516 823 532 C855 547 873 579 873 620 C873 688 830 735 758 735 H571 C604 713 627 681 632 641 C606 698 551 737 482 737 H436 C412 737 394 720 394 698 V404 C394 382 412 364 436 364 Z M458 433 V660 H483 C543 660 591 610 591 547 C591 484 543 433 483 433 Z M685 427 V506 H751 C776 506 793 489 793 467 C793 444 776 427 751 427 Z M685 567 V664 H756 C788 664 808 644 808 615 C808 587 788 567 756 567 Z"/>
+</svg>
