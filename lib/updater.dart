@@ -28,7 +28,7 @@ class Updater {
   Updater._();
   static final Updater instance = Updater._();
 
-  static const _releaseApi = 'https://api.github.com/repos/Talha-Ashraf420/Lumen-App/releases/latest';
+  static const _releaseApi = 'https://api.github.com/repos/osmellpaez93-prog/Diablobox-Player/releases/latest';
 
   String get currentLabel => kBuildNumber == 0 ? 'dev build' : 'Build $kBuildNumber';
 
@@ -49,14 +49,14 @@ class Updater {
 
       String? apk;
       for (final a in (j['assets'] as List? ?? const [])) {
-        if ((a['name'] ?? '') == 'Lumen-Android.apk') apk = a['browser_download_url'];
+        if ((a['name'] ?? '') == 'DiabloBox-Android.apk') apk = a['browser_download_url'];
       }
       return UpdateInfo(
         build: latest,
         name: name.isEmpty ? 'Build $latest' : name,
         notes: body.replaceFirst(RegExp(r'build:\s*\d+\s*'), '').trim(),
         apkUrl: apk,
-        releaseUrl: (j['html_url'] ?? 'https://github.com/Talha-Ashraf420/Lumen-App/releases/latest').toString(),
+        releaseUrl: (j['html_url'] ?? 'https://github.com/osmellpaez93-prog/Diablobox-Player/releases/latest').toString(),  
       );
     } catch (_) {
       return null;
