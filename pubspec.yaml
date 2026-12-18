@@ -55,7 +55,6 @@ flutter:
   assets:
     - assets/demo/
     # Si tienes el loader Lottie, descomenta:
-    # - assets/lumen_loader.json
 
   fonts:
     - family: SpaceGrotesk
