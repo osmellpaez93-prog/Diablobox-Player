@@ -63,12 +63,15 @@ class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   }
 
   void _onPlayback() {
-    final pc = PlaybackController.instance;
-    // Al minimizar, saltar a Home para que se vea el vídeo en el featured.
-    if (pc.hasMedia && pc.minimized && _index != 0 && mounted) {
-      _select(0);
-    }
-  }
+  final pc = PlaybackController.instance;
+  if (!pc.hasMedia || !pc.minimized || !mounted) return;
+  // Si es Live TV: nunca saltar (GuideScreen ya pinta el preview del canal).
+  if (pc.isLive) return;
+  // Si ya estamos en Home: nada que hacer.
+  if (_index == 0) return;
+  // Solo saltar a Home si es una peli/serie minimizada.
+  _select(0);
+}
 
   @override
   void dispose() {

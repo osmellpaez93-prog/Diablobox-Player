@@ -3,9 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../playback.dart';
 import 'gamepad_service.dart';
+import 'on_screen_keyboard.dart';
 
-/// Consume las acciones del GamepadService cuando el reproductor NO está expandido.
-/// Navegación global con foco.
 class GamepadNavigator {
   final BuildContext context;
   final void Function(int)? onSelectTab;
@@ -18,10 +17,11 @@ class GamepadNavigator {
   }
 
   void _handleAction(GamepadAction action) {
+    // Si el teclado en pantalla está visible, él consume el mando.
+    if (OnScreenKeyboardController.instance.visible) return;
+
     final pc = PlaybackController.instance;
 
-    // Reproductor en MINI: Start lo devuelve a pantalla completa con mando.
-    // El resto de acciones siguen navegando la UI normal.
     if (pc.hasMedia && pc.minimized) {
       if (action == GamepadAction.fullscreen) {
         pc.expand();
@@ -29,7 +29,6 @@ class GamepadNavigator {
       }
     }
 
-    // Reproductor expandido: lo maneja PlayerHost (_onGamepad).
     if (pc.hasMedia && !pc.minimized) return;
 
     switch (action) {

@@ -15,6 +15,7 @@ import '../session.dart';
 import '../split.dart';
 import '../services/open_subtitles_service.dart';
 import '../gamepad/gamepad_service.dart';
+import '../gamepad/on_screen_keyboard.dart';
 import '../widgets.dart';
 import 'split_picker.dart';
 import '../theme.dart';
@@ -29,6 +30,8 @@ class _PlayerHostState extends State<PlayerHost> {
   final pc = PlaybackController.instance;
   final FocusNode _focus = FocusNode();
   final FocusScopeNode _barScope = FocusScopeNode(debugLabel: 'player-bottom-bar');
+  final FocusNode _skipFocus = FocusNode(debugLabel: 'skip-intro');
+  final FocusNode _nextFocus = FocusNode(debugLabel: 'up-next');
 
   bool _controls = true;
   bool _fullscreen = false;
@@ -103,6 +106,8 @@ class _PlayerHostState extends State<PlayerHost> {
     _hudTimer?.cancel();
     _sleepTimer?.cancel();
     _barScope.dispose();
+    _skipFocus.dispose();
+    _nextFocus.dispose();
     _focus.dispose();
     super.dispose();
   }
@@ -499,6 +504,7 @@ class _PlayerHostState extends State<PlayerHost> {
     setState(() {});
   }
 
+  // ---- gamepad ----
   void _gpMoveFocus(TraversalDirection d) {
     final f = FocusManager.instance.primaryFocus;
     if (f != null) f.focusInDirection(d);
@@ -517,12 +523,54 @@ class _PlayerHostState extends State<PlayerHost> {
 
   bool _barHasFocus() => _barScope.hasFocus;
 
+  bool get _skipVisible {
+    if (_isLive || _introDismissed) return false;
+    final isEpisode = pc.item.progressKey?.startsWith('ep:') ?? false;
+    if (!isEpisode) return false;
+    final secs = pc.player?.state.position.inSeconds ?? 0;
+    return secs >= 5 && secs < 80;
+  }
+
+  bool get _nextVisible {
+    if (_isLive || !_hasNext || !pc.autoAdvance) return false;
+    final total = pc.player?.state.duration.inSeconds ?? 0;
+    final secs = pc.player?.state.position.inSeconds ?? 0;
+    final remaining = total - secs;
+    return total > 0 && remaining >= 0 && remaining <= 20;
+  }
+
+  bool get _overlayFocus => _skipFocus.hasFocus || _nextFocus.hasFocus;
+
   void _onGamepad(GamepadAction a) {
     if (!mounted || !pc.hasMedia || pc.minimized) return;
     if (Pip.instance.active.value) return;
     final primary = FocusManager.instance.primaryFocus;
     final inText = primary?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
-    if (inText && a != GamepadAction.back) return;
+
+    // TextField enfocado: si el OSK está visible, él consume el mando.
+    // Si no, las direcciones sacan el foco del campo.
+    if (inText) {
+      if (OnScreenKeyboardController.instance.visible) return;
+      switch (a) {
+        case GamepadAction.up:
+          _gpMoveFocus(TraversalDirection.up);
+        case GamepadAction.down:
+          _gpMoveFocus(TraversalDirection.down);
+        case GamepadAction.left:
+          _gpMoveFocus(TraversalDirection.left);
+        case GamepadAction.right:
+          _gpMoveFocus(TraversalDirection.right);
+        case GamepadAction.back:
+          _closePanel();
+        case GamepadAction.volUp:
+          _gpVolume(5);
+        case GamepadAction.volDown:
+          _gpVolume(-5);
+        default:
+          break;
+      }
+      return;
+    }
 
     // Panel abierto: cruceta mueve foco, A activa, B cierra.
     if (_panelKind != null) {
@@ -549,19 +597,38 @@ class _PlayerHostState extends State<PlayerHost> {
       return;
     }
 
-    // Barra inferior tiene el foco: A activa botón, B vuelve al vídeo
-    if (_barHasFocus()) {
+    // Foco en skip-intro / up-next: A activa, B/↓ vuelve al vídeo.
+    if (_overlayFocus) {
       switch (a) {
         case GamepadAction.select:
-          _gpActivate(); // Activar el botón enfocado
+          _gpActivate();
         case GamepadAction.back:
-          _focus.requestFocus(); // Volver al vídeo
+        case GamepadAction.down:
+          _focus.requestFocus();
+        case GamepadAction.up:
+          _gpMoveFocus(TraversalDirection.up);
         case GamepadAction.left:
           _gpMoveFocus(TraversalDirection.left);
         case GamepadAction.right:
           _gpMoveFocus(TraversalDirection.right);
+        default:
+          break;
+      }
+      return;
+    }
+
+    // Barra inferior con foco: A activa botón, B/↑ vuelve al vídeo.
+    if (_barHasFocus()) {
+      switch (a) {
+        case GamepadAction.select:
+          _gpActivate();
+        case GamepadAction.back:
         case GamepadAction.up:
-          _focus.requestFocus(); // Volver al vídeo
+          _focus.requestFocus();
+        case GamepadAction.left:
+          _gpMoveFocus(TraversalDirection.left);
+        case GamepadAction.right:
+          _gpMoveFocus(TraversalDirection.right);
         case GamepadAction.volUp:
           _gpVolume(5);
         case GamepadAction.volDown:
@@ -607,7 +674,15 @@ class _PlayerHostState extends State<PlayerHost> {
           _go(pc.index + 1);
         }
       case GamepadAction.up:
-        setState(() => _controls = true);
+        if (_skipVisible) {
+          setState(() => _controls = true);
+          _skipFocus.requestFocus();
+        } else if (_nextVisible) {
+          setState(() => _controls = true);
+          _nextFocus.requestFocus();
+        } else {
+          setState(() => _controls = true);
+        }
         _scheduleHide();
       case GamepadAction.down:
         setState(() => _controls = true);
@@ -637,10 +712,6 @@ class _PlayerHostState extends State<PlayerHost> {
     }
     final pip = Pip.instance.active.value;
     final mini = pc.minimized && !pip;
-
-    if (mini && pc.isLive) {
-      return const IgnorePointer(child: SizedBox.shrink());
-    }
 
     if (mini) {
       return const IgnorePointer(child: SizedBox.shrink());
@@ -856,6 +927,8 @@ class _PlayerHostState extends State<PlayerHost> {
         _curBri = (_curBri - dy * 0.003).clamp(0.0, 1.0);
         ScreenBrightness.instance.setApplicationScreenBrightness(_curBri).catchError((_) {});
         _flashHud('${(_curBri * 100).round()}%', Icons.brightness_6_rounded, value: _curBri, persist: true);
+      default:
+        break;
     }
   }
 
@@ -972,29 +1045,29 @@ class _PlayerHostState extends State<PlayerHost> {
     return Positioned(
       right: 24,
       bottom: 100,
-      child: MouseRegion(
-        cursor: SystemMouseCursors.click,
-        child: GestureDetector(
-          onTap: () {
-            final pos = pc.player!.state.position.inSeconds;
-            final target = pos < 80 ? 90 : pos + 80;
-            pc.player!.seek(Duration(seconds: target));
-            setState(() => _introDismissed = true);
-            _scheduleHide();
-          },
-          child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-            decoration: BoxDecoration(
-              color: Colors.black.withValues(alpha: 0.65),
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: Colors.white24),
-            ),
-            child: const Row(mainAxisSize: MainAxisSize.min, children: [
-              Text('Skip intro', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
-              SizedBox(width: 6),
-              Icon(Icons.fast_forward_rounded, color: Colors.white, size: 18),
-            ]),
+      child: FocusableTap(
+        focusNode: _skipFocus,
+        radius: 12,
+        onTap: () {
+          final pos = pc.player!.state.position.inSeconds;
+          final target = pos < 80 ? 90 : pos + 80;
+          pc.player!.seek(Duration(seconds: target));
+          setState(() => _introDismissed = true);
+          _focus.requestFocus();
+          _scheduleHide();
+        },
+        builder: (context, active) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+          decoration: BoxDecoration(
+            color: Colors.black.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: active ? accent : Colors.white24, width: active ? 2 : 1),
           ),
+          child: const Row(mainAxisSize: MainAxisSize.min, children: [
+            Text('Skip intro', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
+            SizedBox(width: 6),
+            Icon(Icons.fast_forward_rounded, color: Colors.white, size: 18),
+          ]),
         ),
       ),
     );
@@ -1024,11 +1097,20 @@ class _PlayerHostState extends State<PlayerHost> {
             const SizedBox(height: 12),
             Row(
               children: [
-                GestureDetector(
-                  onTap: () => pc.go(pc.index + 1),
-                  child: Container(
+                FocusableTap(
+                  focusNode: _nextFocus,
+                  radius: 20,
+                  onTap: () {
+                    pc.go(pc.index + 1);
+                    _focus.requestFocus();
+                  },
+                  builder: (context, active) => Container(
                     padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 9),
-                    decoration: BoxDecoration(color: accent, borderRadius: BorderRadius.circular(20)),
+                    decoration: BoxDecoration(
+                      color: accent,
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(color: active ? Colors.white : Colors.transparent, width: active ? 2 : 0),
+                    ),
                     child: const Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(Icons.play_arrow_rounded, color: Colors.white, size: 18),
                       SizedBox(width: 4),
@@ -1037,9 +1119,18 @@ class _PlayerHostState extends State<PlayerHost> {
                   ),
                 ),
                 const SizedBox(width: 12),
-                GestureDetector(
-                  onTap: pc.cancelAutoAdvance,
-                  child: const Text('Dismiss', style: TextStyle(color: Colors.white70, fontWeight: FontWeight.w700, fontSize: 13)),
+                FocusableTap(
+                  radius: 8,
+                  onTap: () {
+                    pc.cancelAutoAdvance();
+                    _focus.requestFocus();
+                  },
+                  builder: (context, active) => Text('Dismiss',
+                      style: TextStyle(
+                          color: active ? Colors.white : Colors.white70,
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13,
+                          decoration: active ? TextDecoration.underline : TextDecoration.none)),
                 ),
               ],
             ),

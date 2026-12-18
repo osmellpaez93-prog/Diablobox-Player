@@ -17,12 +17,14 @@ class FocusableTap extends StatefulWidget {
   final VoidCallback onTap;
   final bool autofocus;
   final double radius;
+  final FocusNode? focusNode;
   const FocusableTap({
     super.key,
     required this.builder,
     required this.onTap,
     this.autofocus = false,
     this.radius = 14,
+    this.focusNode,
   });
   @override
   State<FocusableTap> createState() => _FocusableTapState();
@@ -61,6 +63,7 @@ class _FocusableTapState extends State<FocusableTap> {
   Widget build(BuildContext context) {
     final active = _hover || _focus;
     return FocusableActionDetector(
+      focusNode: widget.focusNode,
       autofocus: widget.autofocus,
       mouseCursor: SystemMouseCursors.click,
       shortcuts: _activators,
@@ -81,8 +84,6 @@ class _FocusableTapState extends State<FocusableTap> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 160),
             curve: Curves.easeOut,
-            // foregroundDecoration: el anillo se pinta POR ENCIMA y no
-            // altera el layout del hijo.
             foregroundDecoration: BoxDecoration(
               borderRadius: BorderRadius.circular(widget.radius),
               border: Border.all(

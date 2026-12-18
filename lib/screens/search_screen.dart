@@ -299,12 +299,16 @@ class SearchScreenState extends State<SearchScreen> with AutomaticKeepAliveClien
         controller: _ctrl,
         onChanged: (v) => setState(() => _q = v),
         trailing: _q.isNotEmpty
-            ? GestureDetector(
+            ? FocusableTap(
+                radius: 10,
                 onTap: () => setState(() {
                   _q = '';
                   _ctrl.clear();
                 }),
-                child: Padding(padding: const EdgeInsets.all(8), child: Icon(Icons.close_rounded, color: subtle, size: 20)),
+                builder: (context, active) => Padding(
+                  padding: const EdgeInsets.all(8),
+                  child: Icon(Icons.close_rounded, color: active ? accent : subtle, size: 20),
+                ),
               )
             : null,
       ),
@@ -322,19 +326,23 @@ class SearchScreenState extends State<SearchScreen> with AutomaticKeepAliveClien
         separatorBuilder: (_, __) => const SizedBox(width: 8),
         itemBuilder: (_, i) {
           final sel = _section == items[i].id;
-          return GestureDetector(
+          return FocusableTap(
+            radius: 13,
             onTap: () => setState(() {
               _section = items[i].id;
               _cat = 'all';
             }),
-            child: AnimatedContainer(
+            builder: (context, active) => AnimatedContainer(
               duration: const Duration(milliseconds: 200),
               alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(horizontal: 18),
               decoration: BoxDecoration(
                 color: sel ? accent : surfaceHi.withValues(alpha: 0.5),
                 borderRadius: BorderRadius.circular(13),
-                border: Border.all(color: sel ? Colors.transparent : line),
+                border: Border.all(
+                  color: sel ? Colors.transparent : (active ? accent : line),
+                  width: active && !sel ? 2 : 1,
+                ),
               ),
               child: Text(items[i].label, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13, color: sel ? Colors.white : muted)),
             ),

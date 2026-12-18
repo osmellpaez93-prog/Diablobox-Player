@@ -6,6 +6,7 @@ import '../playback.dart';
 import '../recorder.dart';
 import '../session.dart';
 import '../theme.dart';
+import '../widgets.dart';
 import '../xtream.dart';
 
 class RecordingsScreen extends StatefulWidget {
@@ -90,42 +91,40 @@ class _RecordingsScreenState extends State<RecordingsScreen> with AutomaticKeepA
   }
 
   Widget _newRecordingButton() {
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () {
-          debugPrint('[REC] Botón pulsado');
-          debugPrint('[REC] activeClient es null: ${activeClient == null}');
-          _openChannelPicker();
-        },
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [accent, accentDark],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
+    return FocusableTap(
+      radius: 14,
+      onTap: () {
+        debugPrint('[REC] Botón pulsado');
+        debugPrint('[REC] activeClient es null: ${activeClient == null}');
+        _openChannelPicker();
+      },
+      builder: (context, active) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            colors: [accent, accentDark],
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+          ),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: active ? Colors.white : Colors.transparent, width: active ? 2 : 0),
+          boxShadow: [
+            BoxShadow(
+              color: accent.withValues(alpha: active ? 0.6 : 0.4),
+              blurRadius: active ? 20 : 16,
+              spreadRadius: active ? -1 : -3,
+              offset: const Offset(0, 4),
             ),
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: [
-              BoxShadow(
-                color: accent.withValues(alpha: 0.4),
-                blurRadius: 16,
-                spreadRadius: -3,
-                offset: const Offset(0, 4),
-              ),
-            ],
-          ),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: const [
-              Icon(Icons.add_rounded, color: Colors.white, size: 20),
-              SizedBox(width: 8),
-              Text('Nueva grabación',
-                  style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
-            ],
-          ),
+          ],
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: const [
+            Icon(Icons.add_rounded, color: Colors.white, size: 20),
+            SizedBox(width: 8),
+            Text('Nueva grabación',
+                style: TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.w800)),
+          ],
         ),
       ),
     );
@@ -261,13 +260,15 @@ class _RecordingsScreenState extends State<RecordingsScreen> with AutomaticKeepA
   }
 
   Widget _iconBtn(IconData icon, Color color, VoidCallback onTap) {
-    return GestureDetector(
+    return FocusableTap(
+      radius: 8,
       onTap: onTap,
-      child: Container(
+      builder: (context, active) => Container(
         padding: const EdgeInsets.all(8),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
+          color: color.withValues(alpha: active ? 0.25 : 0.1),
           borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: active ? color : Colors.transparent, width: active ? 1.5 : 0),
         ),
         child: Icon(icon, size: 18, color: color),
       ),
@@ -454,16 +455,18 @@ class _ChannelPickerDialogState extends State<_ChannelPickerDialog> {
               itemBuilder: (_, i) {
                 final c = _cats[i];
                 final sel = _activeCat == c.id;
-                return GestureDetector(
-                  behavior: HitTestBehavior.opaque,
+                return FocusableTap(
+                  radius: 10,
                   onTap: () => _selectCat(c.id),
-                  child: Container(
+                  builder: (context, active) => Container(
                     margin: const EdgeInsets.symmetric(vertical: 2),
                     padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
                     decoration: BoxDecoration(
-                      color: sel ? accent.withValues(alpha: 0.16) : Colors.transparent,
+                      color: sel ? accent.withValues(alpha: 0.16) : (active ? surfaceHi.withValues(alpha: 0.7) : Colors.transparent),
                       borderRadius: BorderRadius.circular(10),
-                      border: sel ? Border.all(color: accent.withValues(alpha: 0.5)) : null,
+                      border: sel
+                          ? Border.all(color: accent.withValues(alpha: 0.5))
+                          : (active ? Border.all(color: accent, width: 1.5) : null),
                     ),
                     child: Text(c.name,
                         maxLines: 1,

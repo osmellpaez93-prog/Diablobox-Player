@@ -157,9 +157,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             children: [
               const Text('Profiles', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
               const Spacer(),
-              GestureDetector(
+              FocusableTap(
+                radius: 10,
                 onTap: _addProfile,
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                builder: (context, active) => Row(mainAxisSize: MainAxisSize.min, children: [
                   Icon(Icons.add_rounded, size: 18, color: accent),
                   const SizedBox(width: 4),
                   Text('Add', style: TextStyle(color: accent, fontWeight: FontWeight.w700, fontSize: 13)),
@@ -198,10 +199,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           padding: EdgeInsets.fromLTRB(4, 0, 4, 10),
           child: Text('Home', style: TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
         ),
-        GestureDetector(
+        FocusableTap(
+          radius: 18,
           onTap: () => Navigator.of(context)
               .push(MaterialPageRoute(builder: (_) => CustomizeHomeScreen(client: widget.client))),
-          child: Glass(
+          builder: (context, active) => Glass(
             radius: 18,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
             child: Row(children: [
@@ -221,10 +223,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        GestureDetector(
+        FocusableTap(
+          radius: 18,
           onTap: () =>
               Navigator.of(context).push(MaterialPageRoute(builder: (_) => DownloadsScreen(client: widget.client))),
-          child: Glass(
+          builder: (context, active) => Glass(
             radius: 18,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
             child: Row(children: [
@@ -242,14 +245,15 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        GestureDetector(
+        FocusableTap(
+          radius: 18,
           onTap: () {
             refreshContent();
             ScaffoldMessenger.of(context)
               ..hideCurrentSnackBar()
               ..showSnackBar(const SnackBar(content: Text('Refreshing content…'), duration: Duration(seconds: 2)));
           },
-          child: Glass(
+          builder: (context, active) => Glass(
             radius: 18,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
             child: Row(children: [
@@ -261,9 +265,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        GestureDetector(
+        FocusableTap(
+          radius: 18,
           onTap: _checkForUpdates,
-          child: Glass(
+          builder: (context, active) => Glass(
             radius: 18,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
             child: Row(children: [
@@ -278,9 +283,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ),
         const SizedBox(height: 10),
-        GestureDetector(
+        FocusableTap(
+          radius: 18,
           onTap: _clearHistory,
-          child: Glass(
+          builder: (context, active) => Glass(
             radius: 18,
             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
             child: Row(children: [
@@ -294,10 +300,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         // ─── Botón de debug: Gamepad Test ────────────────────────────────────
         if (kDebugMode) ...[
           const SizedBox(height: 10),
-          GestureDetector(
+          FocusableTap(
+            radius: 18,
             onTap: () => Navigator.of(context)
                 .push(MaterialPageRoute(builder: (_) => const GamepadTestScreen())),
-            child: Glass(
+            builder: (context, active) => Glass(
               radius: 18,
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 16),
               child: Row(children: [
@@ -310,15 +317,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
         ],
         const SizedBox(height: 28),
-        GestureDetector(
+        FocusableTap(
+          radius: 16,
           onTap: widget.onLogout,
-          child: Container(
+          builder: (context, active) => Container(
             padding: const EdgeInsets.symmetric(vertical: 16),
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: const Color(0x1AFF5277),
               borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: const Color(0x33FF5277)),
+              border: Border.all(color: active ? accent : const Color(0x33FF5277), width: active ? 2 : 1),
             ),
             child: const Row(mainAxisAlignment: MainAxisAlignment.center, children: [
               Icon(Icons.logout_rounded, color: Color(0xFFFF7A9A), size: 20),
@@ -346,10 +354,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
   Widget _profileRow(XtreamCredentials p) {
     final active = _isActive(p);
     final host = p.baseUrl.replaceFirst(RegExp(r'^https?://'), '');
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return FocusableTap(
+      radius: 12,
       onTap: () => _switch(p),
-      child: Padding(
+      builder: (context, focused) => Padding(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
         child: Row(
           children: [
@@ -420,10 +428,10 @@ class _ThemeSelector extends StatelessWidget {
             children: [
               for (final o in _opts)
                 Expanded(
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
+                  child: FocusableTap(
+                    radius: 14,
                     onTap: () => ThemeController.instance.set(o.mode),
-                    child: AnimatedContainer(
+                    builder: (context, active) => AnimatedContainer(
                       duration: const Duration(milliseconds: 220),
                       curve: Curves.easeOut,
                       margin: const EdgeInsets.symmetric(horizontal: 2),
@@ -431,6 +439,10 @@ class _ThemeSelector extends StatelessWidget {
                       decoration: BoxDecoration(
                         color: current == o.mode ? accent : Colors.transparent,
                         borderRadius: BorderRadius.circular(14),
+                        border: Border.all(
+                          color: active && current != o.mode ? accent : Colors.transparent,
+                          width: 2,
+                        ),
                       ),
                       child: Column(
                         children: [
@@ -562,9 +574,10 @@ class _AccentPicker extends StatelessWidget {
             for (final c in accentPresets)
               _swatch(color: c, selected: c.toARGB32() == cur, onTap: () => ThemeController.instance.setAccent(c)),
             // custom colour picker
-            GestureDetector(
+            FocusableTap(
+              radius: 20,
               onTap: () => _pickCustom(context, current),
-              child: Container(
+              builder: (context, active) => Container(
                 width: 40,
                 height: 40,
                 decoration: BoxDecoration(
@@ -573,7 +586,7 @@ class _AccentPicker extends StatelessWidget {
                     Color(0xFFFF0000), Color(0xFFFFFF00), Color(0xFF00FF00),
                     Color(0xFF00FFFF), Color(0xFF0000FF), Color(0xFFFF00FF), Color(0xFFFF0000),
                   ]),
-                  border: Border.all(color: isCustom ? Colors.white : Colors.transparent, width: 3),
+                  border: Border.all(color: isCustom ? Colors.white : (active ? accent : Colors.transparent), width: active || isCustom ? 3 : 2),
                 ),
                 child: Icon(isCustom ? Icons.check_rounded : Icons.colorize_rounded,
                     color: Colors.white, size: 18),
@@ -586,16 +599,17 @@ class _AccentPicker extends StatelessWidget {
   }
 
   Widget _swatch({required Color color, required bool selected, required VoidCallback onTap}) {
-    return GestureDetector(
+    return FocusableTap(
+      radius: 20,
       onTap: onTap,
-      child: AnimatedContainer(
+      builder: (context, active) => AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         width: 40,
         height: 40,
         decoration: BoxDecoration(
           color: color,
           shape: BoxShape.circle,
-          border: Border.all(color: selected ? Colors.white : Colors.transparent, width: 3),
+          border: Border.all(color: selected ? Colors.white : (active ? accent : Colors.transparent), width: selected ? 3 : 2),
           boxShadow: selected ? [BoxShadow(color: color.withValues(alpha: 0.55), blurRadius: 12, offset: const Offset(0, 4))] : null,
         ),
         child: selected ? const Icon(Icons.check_rounded, color: Colors.white, size: 18) : null,

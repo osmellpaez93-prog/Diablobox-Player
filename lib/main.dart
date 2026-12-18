@@ -22,23 +22,21 @@ import 'screens/login_screen.dart';
 import 'screens/player_host.dart';
 import 'screens/shell.dart';
 import 'gamepad/gamepad_service.dart';
+import 'gamepad/on_screen_keyboard.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
-  // Bloquear orientación horizontal en todos los dispositivos (Android/Tablet/TV).
   await SystemChrome.setPreferredOrientations([
     DeviceOrientation.landscapeLeft,
     DeviceOrientation.landscapeRight,
   ]);
 
-  // Desktop: enable window control (used for real fullscreen in the player).
   if (!kIsWeb && (Platform.isMacOS || Platform.isWindows || Platform.isLinux)) {
     await windowManager.ensureInitialized();
   }
-  MediaKit.ensureInitialized(); // libmpv — native TS/MKV/HLS playback
+  MediaKit.ensureInitialized();
 
-  // Never show a blank/white error screen — paint errors on the dark canvas.
   ErrorWidget.builder = (details) => Container(
         color: bg,
         alignment: Alignment.center,
@@ -85,15 +83,12 @@ class DiabloBoxApp extends StatelessWidget {
                   ),
                 ),
               ),
+              // Teclado en pantalla por encima de todo (incluido el reproductor).
+              const Positioned.fill(child: OnScreenKeyboardHost()),
             ],
           ),
           home: _Gate(),
         );
-        // Workaround del bug del engine Windows (flutter/flutter#182444):
-        // Tooltip + ListView corrompen el AXTree del puente de accesibilidad y
-        // spamean "Failed to update ui::AXTree". En Windows no usamos lectores
-        // de pantalla (app de TV/mando), así que excluimos semantics ahí.
-        // Android/iOS conservan semantics (TalkBack/VoiceOver).
         if (!kIsWeb && Platform.isWindows) {
           return ExcludeSemantics(excluding: true, child: app);
         }
@@ -123,10 +118,8 @@ class _GateState extends State<_Gate> with WidgetsBindingObserver {
     ThemeController.instance.load();
     Downloads.instance.load();
     Recorder.instance.load();
-
-    // Inicializar servicio de gamepad (solo en desktop)
     GamepadService.instance.init();
-
+    OnScreenKeyboardController.instance.loadPrefs();
     Store.active().then((c) => setState(() {
           _creds = c;
           _loading = false;
@@ -142,7 +135,6 @@ class _GateState extends State<_Gate> with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Notificar al servicio de gamepad cuando la ventana pierde/recupera foco
     GamepadService.instance.setWindowFocused(state == AppLifecycleState.resumed);
   }
 
