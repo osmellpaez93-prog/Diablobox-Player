@@ -3,7 +3,7 @@ description: "A private media player for authorized playlists and services."
 
 publish_to: 'none'
 
-version: 1.1.37+115
+version: 1.1.38+116
 
 environment:
   sdk: ^3.10.8
