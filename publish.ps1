@@ -68,9 +68,7 @@ $notes = Read-Host "Notas de la release (o Enter para 'Build $nBuild')"
 if ([string]::IsNullOrWhiteSpace($notes)) {
     $notes = "Build $nBuild"
 }
-$releaseBody = "build: $nBuild
-
-$notes"
+$releaseBody = "build: $nBuild`n`n$notes"
 
 # 5. Compilar
 Write-Host ""
@@ -101,14 +99,12 @@ $setupOk = $false
 if (Test-Path $issc) {
     Write-Host ""
     Write-Host "📦 Compilando instalador Inno Setup..." -ForegroundColor Cyan
-    # Actualizar la versión dentro de setup.iss si existe
     if (Test-Path "setup.iss") {
         $issContent = Get-Content setup.iss -Raw
         $issContent = $issContent -replace 'AppVersion=\d+\.\d+\.\d+', "AppVersion=$nMajor.$nMinor.$nPatch"
         Set-Content setup.iss -Value $issContent -NoNewline
         & $issc setup.iss 2>&1 | Out-Null
         if ($LASTEXITCODE -eq 0) {
-            # El script de Inno lo genera en build\windows_installer_output\DiabloBox-Setup.exe
             $issOut = "build\windows_installer_output\DiabloBox-Setup.exe"
             if (Test-Path $issOut) {
                 Copy-Item $issOut $setupExe -Force
@@ -122,7 +118,6 @@ if (Test-Path $issc) {
         }
     } else {
         Write-Host "⚠️  setup.iss no encontrado — crea el script primero" -ForegroundColor Yellow
-        Write-Host "   (te lo genero con el mensaje anterior de Inno Setup)" -ForegroundColor DarkGray
     }
 } else {
     Write-Host ""
@@ -142,26 +137,38 @@ try {
 # 9. Git commit + push + tag
 Write-Host ""
 Write-Host "📤 Git commit + push..." -ForegroundColor Cyan
+$ErrorActionPreference = "Continue"
 git add .
 git commit -m "release $newVersion" 2>&1 | Out-Null
 git push 2>&1 | Out-Null
-
-git tag $tag
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "❌ git push falló (¿archivo >100MB en el commit? revisa .gitignore)" -ForegroundColor Red
+    $ErrorActionPreference = "Stop"
+    exit 1
+}
+git tag $tag 2>&1 | Out-Null
 git push origin $tag 2>&1 | Out-Null
+if ($LASTEXITCODE -ne 0) {
+    Write-Host "❌ push del tag falló" -ForegroundColor Red
+    $ErrorActionPreference = "Stop"
+    exit 1
+}
+$ErrorActionPreference = "Stop"
 Write-Host "✅ Tag $tag publicado" -ForegroundColor Green
 
 # 10. Crear GitHub Release
 Write-Host ""
 Write-Host "🚀 Creando GitHub Release..." -ForegroundColor Cyan
 $title = "Build $nBuild"
-$tmpNotes = "$releaseBody" | Out-File -Encoding utf8 .release_notes.tmp
+$releaseBody | Out-File -Encoding utf8 .release_notes.tmp
 
-# Armar la lista de assets según lo que tengamos
 $assets = @($apkDst, $winDst)
 if ($setupOk) { $assets += $setupExe }
 
+$ErrorActionPreference = "Continue"
 gh release create $tag @assets --title $title --notes-file .release_notes.tmp --latest
 $ghExit = $LASTEXITCODE
+$ErrorActionPreference = "Stop"
 Remove-Item .release_notes.tmp -ErrorAction SilentlyContinue
 
 if ($ghExit -eq 0) {
