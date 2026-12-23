@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
+import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -93,7 +94,9 @@ class Updater {
     return m == null ? null : int.tryParse(m.group(1)!);
   }
 
-  /// Android: descarga APK y abre el instalador.
+  /// Android: descarga el APK y lanza el instalador vía FileProvider
+  /// (content://), lo único aceptado desde Android 7+. Si el sistema lo
+  /// bloquea, abre la página del release como fallback.
   Future<void> downloadAndInstall(UpdateInfo info, {void Function(double)? onProgress}) async {
     if (info.apkUrl == null) throw Exception('No Android build available.');
     final dir = await getTemporaryDirectory();
@@ -115,8 +118,10 @@ class Updater {
     } finally {
       client.close();
     }
-    final launched = await launchUrl(Uri.file(file.path), mode: LaunchMode.externalApplication);
-    if (!launched) throw Exception('No se pudo abrir el instalador: ${file.path}');
+    final res = await OpenFilex.open(file.path);
+    if (res.type != ResultType.done) {
+      await openReleasePage(info);
+    }
   }
 
   /// Windows: lanza un script autónomo que espera a que la app cierre,

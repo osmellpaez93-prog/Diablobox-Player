@@ -1,44 +1,29 @@
-; setup.iss — DiabloBox Player installer
-#define MyAppName "DiabloBox Player"
-#define MyAppExeName "diablobox_player.exe"
-#define MyAppPublisher "Mell'O / D-Mell'o Studios"
-#define MyAppURL "https://github.com/osmellpaez93-prog/Diablobox-Player"
-
-[Setup]
-AppId={{E7B3A1F9-4D2C-4A8E-9C11-D3F5A7B9E0C4}
-AppName={#MyAppName}
-AppVersion=1.1.38
-AppPublisher={#MyAppPublisher}
-AppPublisherURL={#MyAppURL}
-AppSupportURL={#MyAppURL}
-AppUpdatesURL={#MyAppURL}
-DefaultDirName={autopf}\{#MyAppName}
-DefaultGroupName={#MyAppName}
-AllowNoIcons=yes
-OutputDir=..\..\windows_installer_output
-OutputBaseFilename=DiabloBox-Setup
-Compression=lzma2/ultra64
-SolidCompression=yes
-WizardStyle=modern
-ArchitecturesAllowed=x64compatible
-ArchitecturesInstallIn64BitMode=x64compatible
-PrivilegesRequired=lowest
-
-[Languages]
-Name: "spanish"; MessagesFile: "compiler:Languages\Spanish.isl"
-Name: "english";  MessagesFile: "compiler:Default.isl"
-
-[Tasks]
-Name: "desktopicon"; Description: "Crear acceso directo en el escritorio"; GroupDescription: "Accesos directos:"
-Name: "startmenu";   Description: "Crear entrada en el menú Inicio";        GroupDescription: "Accesos directos:"
-
-[Files]
-Source: "build\windows\x64\runner\Release\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
-
-[Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"
-Name: "{group}\Uninstall {#MyAppName}"; Filename: "{uninstallexe}"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; Tasks: desktopicon
-
-[Run]
-Filename: "{app}\{#MyAppExeName}"; Description: "Iniciar {#MyAppName}"; Flags: nowait postinstall skipifsilent
+  /// Android: descarga el APK y lanza el instalador vía FileProvider
+  /// (content://), que es lo único aceptado desde Android 7+.
+  Future<void> downloadAndInstall(UpdateInfo info, {void Function(double)? onProgress}) async {
+    if (info.apkUrl == null) throw Exception('No Android build available.');
+    final dir = await getTemporaryDirectory();
+    final file = File('${dir.path}/diablobox-update-${info.build}.apk');
+    final client = http.Client();
+    try {
+      final resp = await client.send(http.Request('GET', Uri.parse(info.apkUrl!)));
+      if (resp.statusCode >= 400) throw Exception('HTTP ${resp.statusCode}');
+      final total = resp.contentLength ?? 0;
+      var received = 0;
+      final sink = file.openWrite();
+      await for (final chunk in resp.stream) {
+        sink.add(chunk);
+        received += chunk.length;
+        if (total > 0) onProgress?.call(received / total);
+      }
+      await sink.flush();
+      await sink.close();
+    } finally {
+      client.close();
+    }
+    final res = await OpenFilex.open(file.path);
+    if (res.type != ResultType.done) {
+      // Si el sistema bloquea el instalador, fallback a la página del release.
+      await openReleasePage(info);
+    }
+  }
