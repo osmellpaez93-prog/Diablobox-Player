@@ -972,17 +972,43 @@ class _MiniHudCorners extends StatelessWidget {
   final Color color;
   final double scale;
   const _MiniHudCorners({required this.color, required this.scale});
+
   @override
   Widget build(BuildContext context) {
-    return Positioned.fill(
-      child: Stack(
-        children: [
-          Positioned(top: 6 * scale, left: 6 * scale, child: _corner(color, true, true)),
-          Positioned(top: 6 * scale, right: 6 * scale, child: _corner(color, true, false)),
-          Positioned(bottom: 6 * scale, left: 6 * scale, child: _corner(color, false, true)),
-          Positioned(bottom: 6 * scale, right: 6 * scale, child: _corner(color, false, false)),
-        ],
-      ),
+    // Stack con fit: expand ocupa todo el espacio del Positioned padre.
+    // NO usamos Positioned.fill aquí para evitar el doble anidamiento.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        Align(
+          alignment: Alignment.topLeft,
+          child: Padding(
+            padding: EdgeInsets.all(6 * scale),
+            child: _corner(color, true, true),
+          ),
+        ),
+        Align(
+          alignment: Alignment.topRight,
+          child: Padding(
+            padding: EdgeInsets.all(6 * scale),
+            child: _corner(color, true, false),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomLeft,
+          child: Padding(
+            padding: EdgeInsets.all(6 * scale),
+            child: _corner(color, false, true),
+          ),
+        ),
+        Align(
+          alignment: Alignment.bottomRight,
+          child: Padding(
+            padding: EdgeInsets.all(6 * scale),
+            child: _corner(color, false, false),
+          ),
+        ),
+      ],
     );
   }
 

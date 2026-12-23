@@ -1,5 +1,5 @@
 import 'dart:async';
-import 'dart:io' show Platform;
+import 'dart:io';
 import 'dart:ui' show ImageFilter;
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -20,6 +20,10 @@ import '../widgets.dart';
 import 'split_picker.dart';
 import '../theme.dart';
 
+/// The one and only player view — a persistent app-level overlay. A single
+/// [Video] (never recreated) animates between full-screen and a docked mini, so
+/// playback is continuous and there's never a second video surface (which races
+/// / crashes libmpv on desktop).
 class PlayerHost extends StatefulWidget {
   const PlayerHost({super.key});
   @override
@@ -504,6 +508,37 @@ class _PlayerHostState extends State<PlayerHost> {
     setState(() {});
   }
 
+  // Lanza VLC externo con la URL actual (Windows). Si VLC reproduce lo que
+  // MediaKit no puede, lo usamos como motor alternativo.
+  Future<void> _openInVlc() async {
+    final url = _item.url;
+    if (!Platform.isWindows) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('VLC externo disponible por ahora en Windows')),
+        );
+      }
+      return;
+    }
+    const candidates = [
+      r'C:\Program Files\VideoLAN\VLC\vlc.exe',
+      r'C:\Program Files (x86)\VideoLAN\VLC\vlc.exe',
+    ];
+    String exe = 'vlc';
+    for (final c in candidates) {
+      if (File(c).existsSync()) { exe = c; break; }
+    }
+    try {
+      await Process.start(exe, ['--no-one-instance', url]);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('No se encontró VLC: $e')),
+        );
+      }
+    }
+  }
+
   // ---- gamepad ----
   void _gpMoveFocus(TraversalDirection d) {
     final f = FocusManager.instance.primaryFocus;
@@ -547,8 +582,8 @@ class _PlayerHostState extends State<PlayerHost> {
     final primary = FocusManager.instance.primaryFocus;
     final inText = primary?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
 
-    // TextField enfocado: si el OSK está visible, él consume el mando.
-    // Si no, las direcciones sacan el foco del campo.
+    // TextField enfocado: las direcciones sacan el foco del campo; si el
+    // teclado en pantalla está visible, él consume el mando.
     if (inText) {
       if (OnScreenKeyboardController.instance.visible) return;
       switch (a) {
@@ -606,11 +641,13 @@ class _PlayerHostState extends State<PlayerHost> {
         case GamepadAction.down:
           _focus.requestFocus();
         case GamepadAction.up:
-          _gpMoveFocus(TraversalDirection.up);
         case GamepadAction.left:
-          _gpMoveFocus(TraversalDirection.left);
         case GamepadAction.right:
-          _gpMoveFocus(TraversalDirection.right);
+          _gpMoveFocus(a == GamepadAction.up
+              ? TraversalDirection.up
+              : a == GamepadAction.left
+                  ? TraversalDirection.left
+                  : TraversalDirection.right);
         default:
           break;
       }
@@ -639,7 +676,7 @@ class _PlayerHostState extends State<PlayerHost> {
       return;
     }
 
-    // Foco en el vídeo (comportamiento normal)
+    // Foco en el vídeo (comportamiento normal).
     switch (a) {
       case GamepadAction.select:
         if (!_controls) {
@@ -713,6 +750,11 @@ class _PlayerHostState extends State<PlayerHost> {
     final pip = Pip.instance.active.value;
     final mini = pc.minimized && !pip;
 
+    if (mini && pc.isLive) {
+      return const IgnorePointer(child: SizedBox.shrink());
+    }
+
+    // MINI: el vídeo lo pinta HomeScreen en su hero featured.
     if (mini) {
       return const IgnorePointer(child: SizedBox.shrink());
     }
@@ -927,8 +969,6 @@ class _PlayerHostState extends State<PlayerHost> {
         _curBri = (_curBri - dy * 0.003).clamp(0.0, 1.0);
         ScreenBrightness.instance.setApplicationScreenBrightness(_curBri).catchError((_) {});
         _flashHud('${(_curBri * 100).round()}%', Icons.brightness_6_rounded, value: _curBri, persist: true);
-      default:
-        break;
     }
   }
 
@@ -1315,6 +1355,11 @@ class _PlayerHostState extends State<PlayerHost> {
                       tooltip: 'Split view',
                       icon: const Icon(Icons.splitscreen_rounded, color: Colors.white),
                     ),
+                  IconButton(
+                    onPressed: _openInVlc,
+                    tooltip: 'Abrir con VLC',
+                    icon: const Icon(Icons.open_in_new_rounded, color: Colors.white),
+                  ),
                   IconButton(onPressed: _openSettings, icon: const Icon(Icons.tune_rounded, color: Colors.white)),
                   if (_isAndroid)
                     IconButton(

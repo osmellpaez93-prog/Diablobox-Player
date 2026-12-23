@@ -27,9 +27,12 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   void initState() {
     super.initState();
-    Store.savedProfiles().then((p) {
-      if (mounted) setState(() => _profiles = p);
-    });
+    _loadProfiles();
+  }
+
+  Future<void> _loadProfiles() async {
+    final p = await Store.savedProfiles();
+    if (mounted) setState(() => _profiles = p);
   }
 
   @override
@@ -136,10 +139,46 @@ class _LoginScreenState extends State<LoginScreen> {
     if (creds != null) _connect(creds);
   }
 
+  // ─── Editar perfil existente ─────────────────────────────────────────────
+  Future<void> _editProfile(XtreamCredentials profile) async {
+    final edited = await showDialog<XtreamCredentials>(
+      context: context,
+      builder: (_) => _EditProfileDialog(profile: profile),
+    );
+    if (edited == null || !mounted) return;
+    // Reemplazar: borrar el viejo y guardar el nuevo.
+    await Store.removeProfile(profile);
+    await Store.setActive(edited);
+    await _loadProfiles();
+  }
+
+  // ─── Eliminar perfil ─────────────────────────────────────────────────────
+  Future<void> _deleteProfile(XtreamCredentials profile) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: surface,
+        title: const Text('Remove profile?'),
+        content: Text('Delete "${profile.username}" from this device?',
+            style: TextStyle(color: muted)),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false),
+              child: Text('Cancel', style: TextStyle(color: muted))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: Colors.redAccent, foregroundColor: Colors.white),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true && mounted) {
+      await Store.removeProfile(profile);
+      await _loadProfiles();
+    }
+  }
+
   // ─── EMPAREJAMIENTO: Recibir (TV/PC) ─────────────────────────────────────
-  // El diálogo devuelve las credenciales recibidas (Map) al cerrarse. ANTES se
-  // ignoraba ese resultado, por eso las credenciales llegaban pero la app no
-  // hacía nada con ellas.
   Future<void> _showReceiveDialog() async {
     final received = await showDialog<Map<String, String>>(
       context: context,
@@ -152,7 +191,6 @@ class _LoginScreenState extends State<LoginScreen> {
       username: received['username'] ?? '',
       password: received['password'] ?? '',
     );
-    // Rellena el formulario (por si falla el login y el usuario quiere revisar)
     _url.text = c.baseUrl;
     _user.text = c.username;
     _pass.text = c.password;
@@ -161,7 +199,6 @@ class _LoginScreenState extends State<LoginScreen> {
 
   // ─── EMPAREJAMIENTO: Enviar (Teléfono) ───────────────────────────────────
   void _showSendDialog() {
-    // Busca las credenciales del perfil más reciente para pre-rellenar
     XtreamCredentials? current;
     if (_profiles.isNotEmpty) {
       current = _profiles.first;
@@ -196,7 +233,13 @@ class _LoginScreenState extends State<LoginScreen> {
                     if (_profiles.isNotEmpty) ...[
                       ..._profiles.map((p) => Padding(
                             padding: const EdgeInsets.only(bottom: 10),
-                            child: _ProfileTile(profile: p, busy: _busy, onTap: () => _connect(p)),
+                            child: _ProfileTile(
+                              profile: p,
+                              busy: _busy,
+                              onTap: () => _connect(p),
+                              onEdit: () => _editProfile(p),
+                              onDelete: () => _deleteProfile(p),
+                            ),
                           )),
                       Divider(height: 28, color: line),
                     ],
@@ -247,7 +290,6 @@ class _LoginScreenState extends State<LoginScreen> {
                           style: TextStyle(color: accent, fontWeight: FontWeight.w600)),
                     ),
                     const SizedBox(height: 12),
-                    // ─── Botones de emparejamiento ───────────────────────────
                     Row(
                       children: [
                         Expanded(
@@ -312,9 +354,188 @@ class _LoginScreenState extends State<LoginScreen> {
       );
 }
 
+// ─── Tile de perfil con acciones (conectar / editar / borrar) ──────────────
+class _ProfileTile extends StatelessWidget {
+  final XtreamCredentials profile;
+  final bool busy;
+  final VoidCallback onTap;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  const _ProfileTile({
+    required this.profile,
+    required this.busy,
+    required this.onTap,
+    required this.onEdit,
+    required this.onDelete,
+  });
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: surface,
+      borderRadius: BorderRadius.circular(16),
+      child: ListTile(
+        onTap: busy ? null : onTap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        leading: Icon(Icons.tv_rounded, color: accent),
+        title: Text(profile.username, style: const TextStyle(fontWeight: FontWeight.w600)),
+        subtitle: Text(profile.baseUrl.replaceFirst(RegExp(r'^https?://'), ''),
+            style: TextStyle(color: subtle)),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            FocusableTap(
+              radius: 12,
+              onTap: onEdit,
+              builder: (context, active) => Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: active ? accent.withValues(alpha: 0.15) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: active ? accent : Colors.transparent, width: 1.5),
+                ),
+                child: Icon(Icons.edit_rounded, size: 18, color: muted),
+              ),
+            ),
+            const SizedBox(width: 4),
+            FocusableTap(
+              radius: 12,
+              onTap: onDelete,
+              builder: (context, active) => Container(
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: active ? Colors.redAccent.withValues(alpha: 0.15) : Colors.transparent,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: active ? Colors.redAccent : Colors.transparent, width: 1.5),
+                ),
+                child: Icon(Icons.delete_outline_rounded, size: 18, color: subtle),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Icon(Icons.arrow_forward_ios_rounded, size: 14, color: subtle),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Diálogo de edición de perfil ──────────────────────────────────────────
+class _EditProfileDialog extends StatefulWidget {
+  final XtreamCredentials profile;
+  const _EditProfileDialog({required this.profile});
+  @override
+  State<_EditProfileDialog> createState() => _EditProfileDialogState();
+}
+
+class _EditProfileDialogState extends State<_EditProfileDialog> {
+  late final TextEditingController _urlCtrl;
+  late final TextEditingController _userCtrl;
+  late final TextEditingController _passCtrl;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _urlCtrl = TextEditingController(text: widget.profile.baseUrl);
+    _userCtrl = TextEditingController(text: widget.profile.username);
+    _passCtrl = TextEditingController(text: widget.profile.password);
+  }
+
+  @override
+  void dispose() {
+    _urlCtrl.dispose();
+    _userCtrl.dispose();
+    _passCtrl.dispose();
+    super.dispose();
+  }
+
+  void _save() {
+    final baseUrl = normalizeBaseUrl(_urlCtrl.text.trim());
+    final username = _userCtrl.text.trim();
+    final password = _passCtrl.text; // la contraseña puede tener espacios
+    if (baseUrl.isEmpty || username.isEmpty) {
+      setState(() => _error = 'URL and username are required.');
+      return;
+    }
+    setState(() { _saving = true; _error = null; });
+    Navigator.pop(
+      context,
+      XtreamCredentials(
+        baseUrl: baseUrl,
+        username: username,
+        password: password,
+        m3uUrl: widget.profile.m3uUrl,
+        epgUrl: widget.profile.epgUrl,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      backgroundColor: surface,
+      title: const Row(children: [
+        Icon(Icons.edit_rounded, size: 22),
+        SizedBox(width: 10),
+        Text('Edit profile'),
+      ]),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text('Change any field and save. The profile keeps its place in the list.',
+                style: TextStyle(color: muted, fontSize: 12)),
+            const SizedBox(height: 14),
+            TextField(
+              controller: _urlCtrl,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(labelText: 'Server URL', hintText: 'http://host:8080'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _userCtrl,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(labelText: 'Username'),
+            ),
+            const SizedBox(height: 10),
+            TextField(
+              controller: _passCtrl,
+              obscureText: true,
+              autocorrect: false,
+              enableSuggestions: false,
+              decoration: const InputDecoration(labelText: 'Password'),
+            ),
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 10),
+                child: Text(_error!, style: const TextStyle(color: Color(0xFFFFB4B4), fontSize: 12)),
+              ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: _saving ? null : () => Navigator.pop(context),
+          child: Text('Cancel', style: TextStyle(color: muted)),
+        ),
+        FilledButton(
+          style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: bg),
+          onPressed: _saving ? null : _save,
+          child: _saving
+              ? SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Save'),
+        ),
+      ],
+    );
+  }
+}
+
 // ─── Diálogo: Recibir credenciales (TV/PC) ─────────────────────────────────
-// Devuelve (Navigator.pop) un Map<String,String> con baseUrl/username/password
-// cuando el móvil envía las credenciales, o null si se cancela.
 class _ReceivePairingDialog extends StatefulWidget {
   const _ReceivePairingDialog();
   @override
@@ -362,7 +583,6 @@ class _ReceivePairingDialogState extends State<_ReceivePairingDialog> {
       _pollTimer?.cancel();
       PairingService.instance.clearCredentials();
       PairingService.instance.stopServer();
-      // El padre (_showReceiveDialog) recibe el Map y hace el login.
       Navigator.pop(context, creds);
     }
   }
@@ -506,29 +726,6 @@ class _SendPairingDialogState extends State<_SendPairingDialog> {
               : const Text('Enviar'),
         ),
       ],
-    );
-  }
-}
-
-class _ProfileTile extends StatelessWidget {
-  final XtreamCredentials profile;
-  final bool busy;
-  final VoidCallback onTap;
-  const _ProfileTile({required this.profile, required this.busy, required this.onTap});
-  @override
-  Widget build(BuildContext context) {
-    return Material(
-      color: surface,
-      borderRadius: BorderRadius.circular(16),
-      child: ListTile(
-        onTap: busy ? null : onTap,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        leading: Icon(Icons.tv_rounded, color: accent),
-        title: Text(profile.username, style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: Text(profile.baseUrl.replaceFirst(RegExp(r'^https?://'), ''),
-            style: TextStyle(color: subtle)),
-        trailing: Icon(Icons.arrow_forward_ios_rounded, size: 14, color: subtle),
-      ),
     );
   }
 }
