@@ -6,7 +6,7 @@ import 'package:open_filex/open_filex.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:url_launcher/url_launcher.dart';
-
+import 'package:open_filex/open_filex.dart';
 const int kBuildNumber = int.fromEnvironment('APP_BUILD', defaultValue: 0);
 
 class UpdateInfo {
@@ -94,9 +94,8 @@ class Updater {
     return m == null ? null : int.tryParse(m.group(1)!);
   }
 
-  /// Android: descarga el APK y lanza el instalador vía FileProvider
-  /// (content://), lo único aceptado desde Android 7+. Si el sistema lo
-  /// bloquea, abre la página del release como fallback.
+    /// Android: descarga el APK y lanza el instalador vía FileProvider
+  /// (content://), que es lo único aceptado desde Android 7+.
   Future<void> downloadAndInstall(UpdateInfo info, {void Function(double)? onProgress}) async {
     if (info.apkUrl == null) throw Exception('No Android build available.');
     final dir = await getTemporaryDirectory();
