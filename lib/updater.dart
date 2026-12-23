@@ -13,8 +13,16 @@ class UpdateInfo {
   final String name;
   final String notes;
   final String? apkUrl;
+  final String? windowsZipUrl;
   final String releaseUrl;
-  UpdateInfo({required this.build, required this.name, required this.notes, required this.apkUrl, required this.releaseUrl});
+  UpdateInfo({
+    required this.build,
+    required this.name,
+    required this.notes,
+    required this.apkUrl,
+    required this.windowsZipUrl,
+    required this.releaseUrl,
+  });
 }
 
 class Updater {
@@ -26,9 +34,8 @@ class Updater {
 
   String get currentLabel => kBuildNumber == 0 ? 'dev build' : 'Build $kBuildNumber';
   bool get canSelfInstall => !kIsWeb && Platform.isAndroid;
+  bool get canSelfInstallWindows => !kIsWeb && Platform.isWindows;
 
-  /// Build instalado: dart-define si existe; si no, el buildNumber del paquete
-  /// (así los builds locales también comparan bien sin CI).
   Future<int> _currentBuild() async {
     if (kBuildNumber > 0) return kBuildNumber;
     try {
@@ -55,16 +62,19 @@ class Updater {
       if (latest == null || latest <= current) return null;
 
       String? apk;
+      String? winZip;
       for (final a in (j['assets'] as List? ?? const [])) {
         final n = (a['name'] ?? '').toString().toLowerCase();
-        if (n == 'diablobox-android.apk') { apk = a['browser_download_url']; break; }
-        if (apk == null && n.endsWith('.apk')) apk = a['browser_download_url'];
+        final url = (a['browser_download_url'] ?? '').toString();
+        if (n == 'diablobox-android.apk' || (apk == null && n.endsWith('.apk'))) apk = url;
+        if (n == 'diablobox-windows.zip' || (winZip == null && n.endsWith('.zip'))) winZip = url;
       }
       return UpdateInfo(
         build: latest,
         name: name.isEmpty ? 'Build $latest' : name,
         notes: body.replaceFirst(RegExp(r'build:\s*\d+\s*'), '').trim(),
         apkUrl: apk,
+        windowsZipUrl: winZip,
         releaseUrl: (j['html_url'] ??
                 'https://github.com/osmellpaez93-prog/Diablobox-Player/releases/latest')
             .toString(),
@@ -74,7 +84,6 @@ class Updater {
     }
   }
 
-  /// Acepta: "build: 114", "Build 114", "v1.1.36+114", "…-114"/"…_114".
   int? _parseBuild(String s) {
     if (s.isEmpty) return null;
     final m = RegExp(r'build[:\s]+(\d+)', caseSensitive: false).firstMatch(s) ??
@@ -84,6 +93,7 @@ class Updater {
     return m == null ? null : int.tryParse(m.group(1)!);
   }
 
+  /// Android: descarga APK y abre el instalador.
   Future<void> downloadAndInstall(UpdateInfo info, {void Function(double)? onProgress}) async {
     if (info.apkUrl == null) throw Exception('No Android build available.');
     final dir = await getTemporaryDirectory();
@@ -105,11 +115,34 @@ class Updater {
     } finally {
       client.close();
     }
-    final uri = Uri.file(file.path);
-    final launched = await launchUrl(uri, mode: LaunchMode.externalApplication);
-    if (!launched) {
-      throw Exception('No se pudo abrir el instalador. Instálalo manualmente: ${file.path}');
-    }
+    final launched = await launchUrl(Uri.file(file.path), mode: LaunchMode.externalApplication);
+    if (!launched) throw Exception('No se pudo abrir el instalador: ${file.path}');
+  }
+
+  /// Windows: lanza un script autónomo que espera a que la app cierre,
+  /// descarga el ZIP, pisa los archivos y relanza el exe. Luego la app sale.
+  Future<void> installWindows(UpdateInfo info) async {
+    if (info.windowsZipUrl == null) throw Exception('No Windows build available.');
+    final exe = Platform.resolvedExecutable;
+    final dir = File(exe).parent.path;
+    final tmp = Directory.systemTemp.path;
+    final zip = '$tmp\\diablobox-update-${info.build}.zip';
+    final stage = '$tmp\\diablobox-update-${info.build}';
+    final script = '''
+\$ErrorActionPreference = 'Stop'
+Wait-Process -Id $pid -ErrorAction SilentlyContinue
+Invoke-WebRequest -Uri '${info.windowsZipUrl}' -OutFile '$zip'
+if (Test-Path '$stage') { Remove-Item '$stage' -Recurse -Force }
+Expand-Archive -Path '$zip' -DestinationPath '$stage' -Force
+Copy-Item -Path (Join-Path '$stage' '*') -Destination '$dir' -Recurse -Force
+Start-Process -FilePath '$exe'
+''';
+    await Process.start(
+      'powershell.exe',
+      ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-Command', script],
+      mode: ProcessStartMode.detached,
+    );
+    exit(0);
   }
 
   Future<void> openReleasePage(UpdateInfo info) =>

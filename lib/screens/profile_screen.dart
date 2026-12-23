@@ -1,3 +1,4 @@
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -14,7 +15,6 @@ import '../xtream.dart';
 import 'customize_home_screen.dart';
 import 'downloads_screen.dart';
 import 'login_screen.dart';
-import 'update_dialog.dart';
 import 'gamepad_test.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -90,18 +90,122 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   bool _checkingUpdate = false;
+
   Future<void> _checkForUpdates() async {
     if (_checkingUpdate) return;
     setState(() => _checkingUpdate = true);
     final info = await Updater.instance.check();
     if (!mounted) return;
     setState(() => _checkingUpdate = false);
-    if (info != null) {
-      showUpdateFlow(context, info);
-    } else {
+
+    if (info == null) {
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(content: Text("You're on the latest (${Updater.instance.currentLabel})."), duration: const Duration(seconds: 2)));
+        ..showSnackBar(SnackBar(
+            content: Text("You're on the latest (${Updater.instance.currentLabel})."),
+            duration: const Duration(seconds: 2)));
+      return;
+    }
+
+    final canAndroid = Updater.instance.canSelfInstall;
+    final canWin = Updater.instance.canSelfInstallWindows && info.windowsZipUrl != null;
+    final msg = canAndroid
+        ? 'A new Android build is ready to install.'
+        : canWin
+            ? 'Se descargará, instalará y relanzará automáticamente.'
+            : 'This opens the release page to download the new build.';
+
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: surface,
+        title: Row(children: [
+          Icon(Icons.system_update_rounded, color: accent),
+          const SizedBox(width: 10),
+          const Text('Update available'),
+        ]),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(info.name, style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 16)),
+            if (info.notes.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Text(info.notes, style: TextStyle(color: muted, fontSize: 13)),
+            ],
+            const SizedBox(height: 10),
+            Text(msg, style: TextStyle(color: subtle, fontSize: 12)),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('Later', style: TextStyle(color: muted))),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: accent, foregroundColor: bg),
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Get update'),
+          ),
+        ],
+      ),
+    );
+    if (go != true || !mounted) return;
+
+    if (canAndroid) {
+      await _androidUpdate(info);
+    } else if (canWin) {
+      // Descarga, pisa los archivos y relanza solo (la app se cierra).
+      await Updater.instance.installWindows(info);
+    } else {
+      await Updater.instance.openReleasePage(info);
+    }
+  }
+
+  Future<void> _androidUpdate(UpdateInfo info) async {
+    double progress = 0;
+    String? error;
+    bool done = false;
+    StateSetter? setDialog;
+    showDialog(
+      context: context,
+      barrierDismissible: false,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, set) {
+          setDialog = set;
+          return AlertDialog(
+            backgroundColor: surface,
+            title: const Text('Downloading update'),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (error == null && !done) ...[
+                  LinearProgressIndicator(value: progress == 0 ? null : progress, color: accent),
+                  const SizedBox(height: 12),
+                  Text('${(progress * 100).round()}%', style: TextStyle(color: muted)),
+                ] else if (done) ...[
+                  Icon(Icons.check_circle_rounded, color: accent, size: 40),
+                  const SizedBox(height: 10),
+                  const Text('Installer launched. Follow the system prompts.'),
+                ] else ...[
+                  const Icon(Icons.error_outline_rounded, color: Color(0xFFFF7A9A), size: 36),
+                  const SizedBox(height: 10),
+                  Text(error!, style: const TextStyle(color: Color(0xFFFFB4B4), fontSize: 13)),
+                ],
+              ],
+            ),
+            actions: [
+              if (done || error != null)
+                TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+            ],
+          );
+        },
+      ),
+    );
+    try {
+      await Updater.instance.downloadAndInstall(info, onProgress: (p) {
+        setDialog?.call(() => progress = p);
+      });
+      setDialog?.call(() => done = true);
+    } catch (e) {
+      setDialog?.call(() => error = '$e');
     }
   }
 
@@ -132,8 +236,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
         const SizedBox(height: 14),
         Center(child: Text(c.username, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w800))),
         Center(
-          child: Text(c.baseUrl.replaceFirst(RegExp(r'^https?://'), ''),
-              style: TextStyle(color: subtle)),
+          child: Text(c.baseUrl.replaceFirst(RegExp(r'^https?://'), ''), style: TextStyle(color: subtle)),
         ),
         const SizedBox(height: 24),
         Glass(
@@ -297,7 +400,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             ]),
           ),
         ),
-        // ─── Botón de debug: Gamepad Test ────────────────────────────────────
         if (kDebugMode) ...[
           const SizedBox(height: 10),
           FocusableTap(
@@ -573,7 +675,6 @@ class _AccentPicker extends StatelessWidget {
           children: [
             for (final c in accentPresets)
               _swatch(color: c, selected: c.toARGB32() == cur, onTap: () => ThemeController.instance.setAccent(c)),
-            // custom colour picker
             FocusableTap(
               radius: 20,
               onTap: () => _pickCustom(context, current),
@@ -588,8 +689,7 @@ class _AccentPicker extends StatelessWidget {
                   ]),
                   border: Border.all(color: isCustom ? Colors.white : (active ? accent : Colors.transparent), width: active || isCustom ? 3 : 2),
                 ),
-                child: Icon(isCustom ? Icons.check_rounded : Icons.colorize_rounded,
-                    color: Colors.white, size: 18),
+                child: Icon(isCustom ? Icons.check_rounded : Icons.colorize_rounded, color: Colors.white, size: 18),
               ),
             ),
           ],
