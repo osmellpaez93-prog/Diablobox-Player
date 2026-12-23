@@ -93,7 +93,7 @@ Compress-Archive -Path $winSrc -DestinationPath $winDst -Force
 Write-Host "✅ ZIP Windows preparado: $winDst" -ForegroundColor Green
 
 # 7. Compilar instalador Inno Setup (.exe — para instalación limpia)
-$issc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+$issc = "C:\Users\osmel\AppData\Local\Programs\Inno Setup 6\ISCC.exe"
 $setupExe = "DiabloBox-Setup.exe"
 $setupOk = $false
 if (Test-Path $issc) {
