@@ -1,6 +1,7 @@
 ﻿# publish.ps1 — Publica una nueva versión de DiabloBox Player
 # Uso: .\publish.ps1
 # Requisitos: gh CLI instalado y autenticado (gh auth login)
+# Opcional: Inno Setup (winget install JRSoftware.InnoSetup) para el instalador .exe
 
 $ErrorActionPreference = "Stop"
 $flutter = "C:\Users\osmel\flutter\bin\flutter.bat"
@@ -87,13 +88,49 @@ $apkDst = "DiabloBox-Android.apk"
 Copy-Item $apkSrc $apkDst -Force
 Write-Host "✅ APK preparado: $apkDst" -ForegroundColor Green
 
-# Comprimir Windows
+# Comprimir Windows (portable — para auto-update dentro de la app)
 $winSrc = "build\windows\x64\runner\Release\*"
 $winDst = "DiabloBox-Windows.zip"
 Compress-Archive -Path $winSrc -DestinationPath $winDst -Force
 Write-Host "✅ ZIP Windows preparado: $winDst" -ForegroundColor Green
 
-# 7. Verificar gh CLI
+# 7. Compilar instalador Inno Setup (.exe — para instalación limpia)
+$issc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+$setupExe = "DiabloBox-Setup.exe"
+$setupOk = $false
+if (Test-Path $issc) {
+    Write-Host ""
+    Write-Host "📦 Compilando instalador Inno Setup..." -ForegroundColor Cyan
+    # Actualizar la versión dentro de setup.iss si existe
+    if (Test-Path "setup.iss") {
+        $issContent = Get-Content setup.iss -Raw
+        $issContent = $issContent -replace 'AppVersion=\d+\.\d+\.\d+', "AppVersion=$nMajor.$nMinor.$nPatch"
+        Set-Content setup.iss -Value $issContent -NoNewline
+        & $issc setup.iss 2>&1 | Out-Null
+        if ($LASTEXITCODE -eq 0) {
+            # El script de Inno lo genera en build\windows_installer_output\DiabloBox-Setup.exe
+            $issOut = "build\windows_installer_output\DiabloBox-Setup.exe"
+            if (Test-Path $issOut) {
+                Copy-Item $issOut $setupExe -Force
+                $setupOk = $true
+                Write-Host "✅ Instalador listo: $setupExe" -ForegroundColor Green
+            } else {
+                Write-Host "⚠️  ISCC terminó pero no generó el exe esperado" -ForegroundColor Yellow
+            }
+        } else {
+            Write-Host "⚠️  ISCC falló — se publica sin instalador" -ForegroundColor Yellow
+        }
+    } else {
+        Write-Host "⚠️  setup.iss no encontrado — crea el script primero" -ForegroundColor Yellow
+        Write-Host "   (te lo genero con el mensaje anterior de Inno Setup)" -ForegroundColor DarkGray
+    }
+} else {
+    Write-Host ""
+    Write-Host "ℹ️  Inno Setup no instalado — publicando sin instalador .exe" -ForegroundColor Yellow
+    Write-Host "   Para añadirlo: winget install JRSoftware.InnoSetup" -ForegroundColor DarkGray
+}
+
+# 8. Verificar gh CLI
 try {
     $null = Get-Command gh -ErrorAction Stop
 } catch {
@@ -102,7 +139,7 @@ try {
     exit 1
 }
 
-# 8. Git commit + push + tag
+# 9. Git commit + push + tag
 Write-Host ""
 Write-Host "📤 Git commit + push..." -ForegroundColor Cyan
 git add .
@@ -113,12 +150,17 @@ git tag $tag
 git push origin $tag 2>&1 | Out-Null
 Write-Host "✅ Tag $tag publicado" -ForegroundColor Green
 
-# 9. Crear GitHub Release
+# 10. Crear GitHub Release
 Write-Host ""
 Write-Host "🚀 Creando GitHub Release..." -ForegroundColor Cyan
 $title = "Build $nBuild"
 $tmpNotes = "$releaseBody" | Out-File -Encoding utf8 .release_notes.tmp
-gh release create $tag $apkDst $winDst --title $title --notes-file .release_notes.tmp --latest
+
+# Armar la lista de assets según lo que tengamos
+$assets = @($apkDst, $winDst)
+if ($setupOk) { $assets += $setupExe }
+
+gh release create $tag @assets --title $title --notes-file .release_notes.tmp --latest
 $ghExit = $LASTEXITCODE
 Remove-Item .release_notes.tmp -ErrorAction SilentlyContinue
 
@@ -128,8 +170,15 @@ if ($ghExit -eq 0) {
     Write-Host "   Tag: $tag" -ForegroundColor White
     Write-Host "   Release: https://github.com/osmellpaez93-prog/Diablobox-Player/releases/tag/$tag" -ForegroundColor Cyan
     Write-Host ""
-    Write-Host "📱 Las apps instaladas detectarán la actualización al abrir 'Check for updates'" -ForegroundColor Yellow
+    Write-Host "📱 Assets publicados:" -ForegroundColor Yellow
+    Write-Host "   • $apkDst — Android" -ForegroundColor White
+    Write-Host "   • $winDst — Windows portable (auto-update)" -ForegroundColor White
+    if ($setupOk) {
+        Write-Host "   • $setupExe — Windows instalador" -ForegroundColor White
+    }
+    Write-Host ""
+    Write-Host "Las apps instaladas detectarán la actualización al abrir 'Check for updates'" -ForegroundColor Yellow
 } else {
     Write-Host "❌ gh release falló. Puedes crearla manualmente:" -ForegroundColor Red
-    Write-Host "   gh release create $tag $apkDst $winDst --title '$title' --notes-file notas.txt" -ForegroundColor Yellow
+    Write-Host "   gh release create $tag $($assets -join ' ') --title '$title' --notes-file notas.txt" -ForegroundColor Yellow
 }
