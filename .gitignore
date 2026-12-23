@@ -19,3 +19,10 @@
 
 # Data
 /data/
+
+# build artifacts
+DiabloBox-Android.apk
+DiabloBox-Windows.zip
+DiabloBox-Setup.exe
+.release_notes.tmp
+build/
