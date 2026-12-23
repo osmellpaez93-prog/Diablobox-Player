@@ -1,4 +1,4 @@
-; DiabloBox Player installer — genera build\windows\DiabloBox-Setup.exe
+; setup.iss — DiabloBox Player installer
 #define MyAppName "DiabloBox Player"
 #define MyAppExeName "diablobox_player.exe"
 #define MyAppPublisher "Mell'O / D-Mell'o Studios"
@@ -7,7 +7,7 @@
 [Setup]
 AppId={{E7B3A1F9-4D2C-4A8E-9C11-D3F5A7B9E0C4}
 AppName={#MyAppName}
-AppVersion=1.1.37
+AppVersion=1.1.38
 AppPublisher={#MyAppPublisher}
 AppPublisherURL={#MyAppURL}
 AppSupportURL={#MyAppURL}
@@ -17,7 +17,6 @@ DefaultGroupName={#MyAppName}
 AllowNoIcons=yes
 OutputDir=..\..\windows_installer_output
 OutputBaseFilename=DiabloBox-Setup
-SetupIconFile=assets\icon\diablobox_icon.ico
 Compression=lzma2/ultra64
 SolidCompression=yes
 WizardStyle=modern
